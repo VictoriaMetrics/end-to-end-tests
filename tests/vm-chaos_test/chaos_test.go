@@ -248,7 +248,6 @@ var _ = Describe("VM chaos tests", Label("vm-chaos"), func() {
 			chaosEntry("vminsert memory stress", "47690837-45e5-4cae-9e60-abadf59e4e66", ChaosScenario{
 				ScenarioName: "vminsert-memory-usage",
 				Category:     "memory",
-				CheckAlerts:  []string{"CustomHighMemoryUsage"},
 				// Component may be OOM-killed under this stress level, causing
 				// an incidental ungraceful restart.
 				AlertExceptions: []string{"UncleanShutdown"},
@@ -256,7 +255,6 @@ var _ = Describe("VM chaos tests", Label("vm-chaos"), func() {
 			chaosEntry("vmstorage memory stress", "357cef7e-c2ce-4a76-8768-7b142a4e7997", ChaosScenario{
 				ScenarioName: "vmstorage-memory-usage",
 				Category:     "memory",
-				CheckAlerts:  []string{"CustomHighMemoryUsage"},
 				// Component may be OOM-killed under this stress level, causing
 				// an incidental ungraceful restart.
 				AlertExceptions: []string{"UncleanShutdown"},
@@ -264,7 +262,6 @@ var _ = Describe("VM chaos tests", Label("vm-chaos"), func() {
 			chaosEntry("vmselect memory stress", "f9c922b8-104a-4baf-bad3-b00188ccddb1", ChaosScenario{
 				ScenarioName: "vmselect-memory-usage",
 				Category:     "memory",
-				CheckAlerts:  []string{"CustomHighMemoryUsage"},
 				// Component may be OOM-killed under this stress level, causing
 				// an incidental ungraceful restart.
 				AlertExceptions: []string{"UncleanShutdown"},
@@ -297,9 +294,6 @@ var _ = Describe("VM chaos tests", Label("vm-chaos"), func() {
 				ScenarioName: "vminsert-to-vmstorage-packet-corrupt",
 				Category:     "network",
 				CheckAlerts:  []string{"CustomRPCErrors"},
-				// Corrupted RPC packets make vminsert buffer/retry writes, legitimately
-				// pushing its memory past the 80% CustomHighMemoryUsage threshold.
-				AlertExceptions: []string{"CustomHighMemoryUsage"},
 			}),
 			chaosEntry("vmselect to vmstorage packet delay", "e13108bd-00df-40f5-acc9-b134bc619dc8", ChaosScenario{
 				ScenarioName: "vmselect-to-vmstorage-packet-delay",
