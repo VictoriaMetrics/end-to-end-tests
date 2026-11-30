@@ -165,6 +165,65 @@ func TestBuildVMK8StackValues(t *testing.T) {
 	}
 }
 
+func TestBuildVMK8StackValuesUsesReleaseCRDsForPinnedOperator(t *testing.T) {
+	defer consts.SetOperatorImageTag("")
+
+	consts.SetOperatorImageTag("v0.68.7")
+	values := buildVMK8StackValues("test")
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.enabled"])
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.plain"])
+
+	values = buildVMK8StackValues("test", map[string]string{
+		"victoria-metrics-operator.crds.enabled": "true",
+		"victoria-metrics-operator.crds.plain":   "true",
+	})
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.enabled"])
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.plain"])
+
+	consts.SetOperatorImageTag("")
+	values = buildVMK8StackValues("test")
+	_, exists := values["victoria-metrics-operator.crds.enabled"]
+	assert.False(t, exists, "without an operator tag, the chart must install its own CRDs")
+}
+
+func TestOperatorReleaseRole(t *testing.T) {
+	role, err := releaseOperatorRole(`{"kind":"ServiceAccount","metadata":{"name":"other"}}
+{"kind":"ClusterRole","metadata":{"name":"vm-operator"},"rules":[{"apiGroups":["operator.victoriametrics.com"],"resources":["vmestimators"],"verbs":["list","watch"]}]}`, "vmks-release-operator")
+	assert.NoError(t, err)
+	assert.Equal(t, "vmks-release-operator", role.Name)
+	assert.Equal(t, []string{"vmestimators"}, role.Rules[0].Resources)
+
+	_, err = releaseOperatorRole(`{"kind":"ServiceAccount","metadata":{"name":"other"}}`, "role")
+	assert.Error(t, err)
+	_, err = releaseOperatorRole(`invalid`, "role")
+	assert.Error(t, err)
+}
+
+func TestOperatorReleaseBinding(t *testing.T) {
+	binding := operatorReleaseBinding("vmks", "monitoring", "custom-account")
+	assert.Equal(t, "monitoring-vmks-release-operator", binding.RoleRef.Name)
+	assert.Equal(t, "custom-account", binding.Subjects[0].Name)
+	assert.Equal(t, "monitoring", binding.Subjects[0].Namespace)
+	assert.Equal(t, "ServiceAccount", binding.Subjects[0].Kind)
+}
+
+func TestOperatorServiceAccount(t *testing.T) {
+	values := map[string]string{}
+	assert.Equal(t, "vmks", operatorServiceAccount(values, "vmks"))
+	assert.Equal(t, "vmks", values["victoria-metrics-operator.serviceAccount.name"])
+	values["victoria-metrics-operator.serviceAccount.name"] = "custom"
+	assert.Equal(t, "custom", operatorServiceAccount(values, "vmks"))
+}
+
+func TestBuildVMK8StackValuesOverrides(t *testing.T) {
+	values := buildVMK8StackValues("test", map[string]string{
+		"victoria-metrics-operator.crds.enabled": "false",
+		"victoria-metrics-operator.crds.plain":   "false",
+	})
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.enabled"])
+	assert.Equal(t, "false", values["victoria-metrics-operator.crds.plain"])
+}
+
 func TestOperatorSupportsPrometheusConverterDisable(t *testing.T) {
 	tests := []struct {
 		tag  string
