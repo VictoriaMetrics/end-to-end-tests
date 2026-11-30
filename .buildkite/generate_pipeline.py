@@ -307,7 +307,8 @@ if branch.startswith("gh-readonly-queue/main/"):
         f"""\
         export GOOGLE_APPLICATION_CREDENTIALS=/buildkite-secrets/gcp-creds.json
         gcloud auth activate-service-account --key-file=/buildkite-secrets/gcp-creds.json
-        make deploy-report BUILD_ID={build_number} CURDIR=/tests"""
+        make deploy-report BUILD_ID={build_number} CURDIR=/tests &&
+        make upload-pr-report PR_REPORT_DIR=/tests/report BUILD_ID={build_number}"""
     )
     steps += [
         {"wait": None, "continue_on_failure": True},
@@ -324,6 +325,7 @@ if branch.startswith("gh-readonly-queue/main/"):
                             "GCP_CREDS",
                             "BUILDKITE_BUILD_NUMBER",
                             "BUILDKITE_BRANCH",
+                            "BUILDKITE_COMMIT",
                         ],
                         "volumes": [
                             "/buildkite-secrets:/buildkite-secrets",

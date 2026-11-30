@@ -50,5 +50,21 @@ class EnterpriseLabelsTest(unittest.TestCase):
         self.assertIn("LICENSE_FILE=/buildkite-secrets/license.txt VM_ENTERPRISE=1", commands["vm-functional"])
 
 
+class MergeQueueReportTest(unittest.TestCase):
+    def test_queue_deploy_copies_report_per_build(self):
+        env = {
+            **os.environ,
+            "BUILDKITE_PULL_REQUEST_LABELS": "vm-functional",
+            "BUILDKITE_BRANCH": "gh-readonly-queue/main/pr-123-abcdef",
+            "BUILDKITE_BUILD_NUMBER": "1234",
+            "BUILDKITE_COMMIT": "12345678",
+        }
+        result = subprocess.run(
+            [sys.executable, str(GENERATOR)], env=env, capture_output=True, text=True, check=True
+        )
+        step = next(step for step in json.loads(result.stdout)["steps"] if step.get("key") == "deploy-report")
+        self.assertIn("make upload-pr-report PR_REPORT_DIR=/tests/report BUILD_ID=1234", step["command"])
+
+
 if __name__ == "__main__":
     unittest.main()
