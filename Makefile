@@ -613,7 +613,7 @@ PR_REPORT_URL = https://storage.googleapis.com/$(GCS_BUCKET)/$(PR_REPORT_GCS_PAT
 .PHONY: upload-pr-report
 upload-pr-report:
 	if [ -f "$(PR_REPORT_DIR)/index.html" ]; then \
-		gcloud storage cp -r "$(PR_REPORT_DIR)/*" "gs://$(GCS_BUCKET)/$(PR_REPORT_GCS_PATH)/" && \
+		gcloud storage cp -r "$(PR_REPORT_DIR)/*" "gs://$(GCS_BUCKET)/$(PR_REPORT_GCS_PATH)/" || exit $$?; \
 		echo "Allure report: $(PR_REPORT_URL)"; \
 		python3 scripts/commit_status.py "$(GITHUB_REPO)" "$(GIT_SHA)" "$(GITHUB_TOKEN_FILE)" \
 			"allure-report" "$(PR_REPORT_URL)" "Allure report for build $(BUILD_ID)" \
