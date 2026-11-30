@@ -65,10 +65,17 @@ func pollUntilReady(ctx context.Context, poll interface{}) AsyncAssertion {
 }
 
 func waitForGatewayAPIHTTPRouteAccess(ctx context.Context, t terratesting.TestingT, kubeOpts *k8s.KubectlOptions) {
+	operator := k8s.GetDeploymentContext(t, ctx, kubeOpts, "vmks-victoria-metrics-operator")
+	serviceAccount := operator.Spec.Template.Spec.ServiceAccountName
+	if serviceAccount == "" {
+		serviceAccount = "default"
+	}
+	identity := fmt.Sprintf("--as=system:serviceaccount:%s:%s", operator.Namespace, serviceAccount)
+
 	pollUntilReady(ctx, func() (string, error) {
 		output, err := k8s.RunKubectlAndGetOutputContextE(t, ctx, kubeOpts,
 			"auth", "can-i", "list", "httproutes.gateway.networking.k8s.io",
-			"--as=system:serviceaccount:monitoring:vmks-victoria-metrics-operator",
+			identity,
 			"--all-namespaces")
 		return strings.TrimSpace(output), err
 	}).Should(Equal("yes"), "operator service account cannot list HTTPRoutes")
