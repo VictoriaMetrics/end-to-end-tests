@@ -144,6 +144,10 @@ func buildVMK8StackValues(namespace string, overrides ...map[string]string) map[
 			setValues[key] = value
 		}
 	}
+	if consts.OperatorImageTag() != "" {
+		setValues["victoria-metrics-operator.crds.enabled"] = "false"
+		setValues["victoria-metrics-operator.crds.plain"] = "false"
+	}
 	return setValues
 }
 
@@ -158,7 +162,14 @@ func isLocalChartPath(helmChart string) bool {
 // and stores them in package-level consts for later use by tests.
 func InstallVMK8StackWithHelm(ctx context.Context, helmChart, valuesFile string, t terratesting.TestingT, namespace string, releaseName string, overrides ...map[string]string) {
 	kubeOpts := k8s.NewKubectlOptions("", "", namespace)
+	if tag := consts.OperatorImageTag(); tag != "" {
+		InstallOperatorCRDs(ctx, t, kubeOpts, tag)
+	}
 	setValues := buildVMK8StackValues(namespace, overrides...)
+	if tag := consts.OperatorImageTag(); tag != "" {
+		serviceAccount := operatorServiceAccount(setValues, releaseName)
+		installOperatorRole(ctx, t, kubeOpts, tag, releaseName, namespace, serviceAccount)
+	}
 
 	setFiles := map[string]string{}
 	if consts.LicenseFile() != "" {
