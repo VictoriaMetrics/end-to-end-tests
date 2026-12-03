@@ -52,7 +52,7 @@ steps:
     timeout_in_minutes: 10
     command: make test-unit
     plugins:
-      - docker#v5.14.0:
+      - docker#v5.15.0:
           image: "${RUNNER_IMAGE_REPO}:latest"
   - wait
 
