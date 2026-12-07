@@ -3,8 +3,10 @@ package install
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2" // nolint
@@ -16,11 +18,13 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
+	"sigs.k8s.io/yaml"
 
 	"github.com/VictoriaMetrics/end-to-end-tests/pkg/consts"
 	"github.com/VictoriaMetrics/end-to-end-tests/pkg/helpers"
 	"github.com/gruntwork-io/terratest/modules/helm"
 	"github.com/gruntwork-io/terratest/modules/k8s"
+	"github.com/gruntwork-io/terratest/modules/logger"
 	terratesting "github.com/gruntwork-io/terratest/modules/testing"
 )
 
@@ -70,7 +74,92 @@ func ApplyChaosScenario(ctx context.Context, t terratesting.TestingT, namespace,
 
 	updatedManifestContent := prepareChaosManifest(string(manifestContent), namespace, clusterName)
 
-	KubectlApplyFromStringWithRetry(ctx, t, kubeOpts, updatedManifestContent)
+	resource, ok := chaosResource(updatedManifestContent)
+	if !ok {
+		// Workflows spawn their own chaos resources; nothing to verify here.
+		KubectlApplyFromStringWithRetry(ctx, t, kubeOpts, updatedManifestContent)
+		return
+	}
+
+	dynamicClient := helpers.GetDynamicClient(t, kubeOpts)
+	gvr := schema.GroupVersionResource{Group: "chaos-mesh.org", Version: "v1alpha1", Resource: resource}
+	for attempt := 1; ; attempt++ {
+		KubectlApplyFromStringWithRetry(ctx, t, kubeOpts, updatedManifestContent)
+		if waitChaosInjected(ctx, dynamicClient, gvr, namespace, scenario) {
+			return
+		}
+
+		require.Less(t, attempt, consts.ChaosInjectAttempts,
+			"chaos %s was not injected after %d attempts: %s", scenario, attempt, chaosFailureEvents(ctx, dynamicClient, gvr, namespace, scenario))
+		logger.Default.Logf(t, "chaos %s was not injected (attempt %d), re-applying: %s",
+			scenario, attempt, chaosFailureEvents(ctx, dynamicClient, gvr, namespace, scenario))
+		recreateChaos(ctx, t, dynamicClient, gvr, kubeOpts, namespace, scenario)
+	}
+}
+
+// chaosResource returns the Chaos Mesh resource name (e.g. "stresschaos") for the manifest kind.
+// It reports false for Workflow manifests, which have no AllInjected condition.
+func chaosResource(manifest string) (string, bool) {
+	var obj struct {
+		Kind string `json:"kind"`
+	}
+	if err := yaml.Unmarshal([]byte(manifest), &obj); err != nil || obj.Kind == "" || obj.Kind == "Workflow" {
+		return "", false
+	}
+	return strings.ToLower(obj.Kind), true
+}
+
+// waitChaosInjected waits for the AllInjected condition. Chaos Mesh selects targets once,
+// at creation: when a target pod moved or its node had no chaos-daemon yet, the resource
+// stays "Not Injected" and silently expires without any effect.
+func waitChaosInjected(ctx context.Context, client *dynamic.DynamicClient, gvr schema.GroupVersionResource, namespace, name string) bool {
+	injectCtx, cancel := context.WithTimeout(ctx, consts.ChaosInjectTimeout)
+	defer cancel()
+
+	err := wait.PollUntilContextCancel(injectCtx, consts.PollingInterval, true, func(pollCtx context.Context) (bool, error) {
+		obj, err := client.Resource(gvr).Namespace(namespace).Get(pollCtx, name, metav1.GetOptions{})
+		if err != nil {
+			return false, nil
+		}
+		return hasChaosCondition(obj, "AllInjected"), nil
+	})
+	return err == nil
+}
+
+// chaosFailureEvents returns the distinct failure messages recorded for the chaos targets.
+func chaosFailureEvents(ctx context.Context, client *dynamic.DynamicClient, gvr schema.GroupVersionResource, namespace, name string) string {
+	obj, err := client.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return err.Error()
+	}
+	records, _, _ := unstructured.NestedSlice(obj.Object, "status", "experiment", "containerRecords")
+	messages := map[string]struct{}{}
+	for _, record := range records {
+		events, _, _ := unstructured.NestedSlice(record.(map[string]any), "events")
+		for _, event := range events {
+			if msg, ok := event.(map[string]any)["message"].(string); ok {
+				messages[msg] = struct{}{}
+			}
+		}
+	}
+	return strings.Join(slices.Sorted(maps.Keys(messages)), "; ")
+}
+
+// recreateChaos deletes the chaos resource so the next apply selects the current target pods.
+func recreateChaos(ctx context.Context, t terratesting.TestingT, client *dynamic.DynamicClient, gvr schema.GroupVersionResource, kubeOpts *k8s.KubectlOptions, namespace, name string) {
+	err := client.Resource(gvr).Namespace(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+	require.True(t, err == nil || k8serrors.IsNotFound(err), "delete chaos %s: %v", name, err)
+
+	deleteCtx, cancel := context.WithTimeout(ctx, consts.ChaosInjectTimeout)
+	defer cancel()
+	err = wait.PollUntilContextCancel(deleteCtx, consts.PollingInterval, true, func(pollCtx context.Context) (bool, error) {
+		_, err := client.Resource(gvr).Namespace(namespace).Get(pollCtx, name, metav1.GetOptions{})
+		return k8serrors.IsNotFound(err), nil
+	})
+	if err != nil {
+		// Chaos Mesh cannot recover pods that are gone, which blocks the finalizer.
+		helpers.StripChaosFinalizers(ctx, t, kubeOpts, namespace)
+	}
 }
 
 func prepareChaosManifest(manifest, namespace, clusterName string) string {

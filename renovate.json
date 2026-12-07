@@ -314,6 +314,52 @@
       "datasourceTemplate": "go",
       "depNameTemplate": "github.com/grafana/k6-operator"
     },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^pkg/consts/main\\.go$/"
+      ],
+      "matchStrings": [
+        "FilebeatImage\\s+= \"docker\\.elastic\\.co/beats/filebeat:(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "docker.elastic.co/beats/filebeat"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^pkg/consts/main\\.go$/"
+      ],
+      "matchStrings": [
+        "FluentBitImage\\s+= \"cr\\.fluentbit\\.io/fluent/fluent-bit:(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "cr.fluentbit.io/fluent/fluent-bit"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^pkg/consts/main\\.go$/"
+      ],
+      "matchStrings": [
+        "FluentdImage\\s+= \"fluent/fluentd:(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "fluent/fluentd",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-debian-(?<build>\\d+)\\.\\d+$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^pkg/consts/main\\.go$/"
+      ],
+      "matchStrings": [
+        "VectorImage\\s+= \"docker\\.io/timberio/vector:(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "docker.io/timberio/vector",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-distroless-libc$"
+    },
     // Don't update gatewayAPIStandardVersion/GATEWAY_API_VERSION: v1.5.0+
     // standard-install manifests break CRD installation on Kubernetes <1.31
     // (see the comment on GatewayAPIStandardInstallURL in pkg/consts/main.go).

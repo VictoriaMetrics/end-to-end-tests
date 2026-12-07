@@ -71,3 +71,16 @@ func TestPodRestarted(t *testing.T) {
 	restarted.Status.ContainerStatuses[0].RestartCount++
 	assert.True(t, PodRestarted(before, restarted))
 }
+
+func TestChaosResource(t *testing.T) {
+	for kind, want := range map[string]string{
+		"StressChaos": "stresschaos", "HTTPChaos": "httpchaos", "IOChaos": "iochaos", "PodChaos": "podchaos",
+	} {
+		got, ok := chaosResource("kind: " + kind + "\napiVersion: chaos-mesh.org/v1alpha1\n")
+		assert.True(t, ok, kind)
+		assert.Equal(t, want, got)
+	}
+
+	_, ok := chaosResource("kind: Workflow\n")
+	assert.False(t, ok)
+}

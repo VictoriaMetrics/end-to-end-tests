@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: e2e
+        paths: [/data/app.log]
+    setup.ilm.enabled: false
+    setup.template.enabled: false
+    output.elasticsearch:
+      hosts: ["http://log-shipper-vl-host:9428/insert/elasticsearch/"]
+      allow_older_versions: true
+      parameters:
+        _msg_field: message
+        _time_field: "@timestamp"
+        _stream_fields: host.name,log.file.path
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+spec:
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  initContainers:
+  - name: emitter
+    image: busybox
+    command: ["sh", "-c", "echo log-shipper-message > /data/app.log"]
+    volumeMounts:
+    - name: data
+      mountPath: /data
+  containers:
+  - name: filebeat
+    image: log-shipper-image
+    args: ["-e", "--strict.perms=false", "-c", "/cfg/filebeat.yml"]
+    volumeMounts:
+    - name: cfg
+      mountPath: /cfg
+    - name: data
+      mountPath: /data
+  volumes:
+  - name: cfg
+    configMap:
+      name: log-shipper
+  - name: data
+    emptyDir: {}

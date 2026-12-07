@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+data:
+  fluent.conf: |
+    <source>
+      @type dummy
+      tag e2e
+      rate 1
+      dummy {"log":"log-shipper-message"}
+    </source>
+
+    <match **>
+      @type http
+      endpoint "http://log-shipper-vl-host:9428/insert/jsonline"
+      headers {"VL-Msg-Field": "log", "VL-Stream-Fields": "tag"}
+      <buffer>
+        flush_interval 1s
+      </buffer>
+    </match>
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+spec:
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  containers:
+  - name: fluentd
+    image: log-shipper-image
+    args: ["-c", "/cfg/fluent.conf"]
+    env:
+    # The image preloads jemalloc, which aborts on hosts with non-4K page sizes.
+    - name: LD_PRELOAD
+      value: ""
+    volumeMounts:
+    - name: cfg
+      mountPath: /cfg
+  volumes:
+  - name: cfg
+    configMap:
+      name: log-shipper

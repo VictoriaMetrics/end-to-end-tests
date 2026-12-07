@@ -147,6 +147,23 @@ func datadogPayload(metric string) []byte {
 	return payload
 }
 
+// newrelicPayload builds a NewRelic infra event bulk request with one sample of value 123.
+// The metric ends up labeled eventType:SystemSample,entityKey:test-entity.
+func newrelicPayload(metric string) []byte {
+	payload, err := json.Marshal([]map[string]interface{}{{
+		"EntityID": 1,
+		"IsAgent":  true,
+		"Events": []map[string]interface{}{{
+			"eventType": "SystemSample",
+			"entityKey": "test-entity",
+			"timestamp": time.Now().Unix(),
+			metric:      123,
+		}},
+	}})
+	require.NoError(t, err)
+	return payload
+}
+
 // otlpGauge builds an OTLP protobuf request with one integer gauge point.
 func otlpGauge(name string, value int64, attrKey, attrValue string) []byte {
 	payload, err := proto.Marshal(&colmetricspb.ExportMetricsServiceRequest{
@@ -513,6 +530,7 @@ var _ = Describe("VMCluster test", Label("vmcluster"), func() {
 
 	Describe("Ingestion", func() {
 		ddLabels := map[string]model.LabelValue{"env": "test", "foo": "bar", "host": "test-host"}
+		nrLabels := map[string]model.LabelValue{"eventType": "SystemSample", "entityKey": "test-entity"}
 
 		Context("InfluxDB", func() {
 			It("should ingest data via influxdb protocol to vmagent", Label("id=e5fba904-59b8-4440-97d5-9747dc78f959"), SpecTimeout(consts.VMFunctionalSpecTimeout), func(ctx context.Context) {
@@ -557,6 +575,29 @@ var _ = Describe("VMCluster test", Label("vmcluster"), func() {
 				postExpect(datadogURL, "application/json", bytes.NewReader(datadogPayload("datadog.vminsert.test.metric")), http.StatusAccepted)
 
 				tests.VerifyIngestedMetric(ctx, t, namespace, tenantProm(0), "datadog.vminsert.test.metric", model.SampleValue(123), ddLabels)
+			})
+		})
+
+		Context("NewRelic", func() {
+			It("should ingest data via newrelic protocol to vmagent", Label("id=3b1f6c0e-7a52-4d9b-8e41-0c5d2a9f7b13"), SpecTimeout(consts.VMFunctionalSpecTimeout), func(ctx context.Context) {
+				By("Configure VMAgent to write to VMCluster")
+				installVMAgentRW(ctx, nsOpts(), nil)
+
+				By("Inserting data via NewRelic protocol")
+				newrelicURL := fmt.Sprintf("http://%s/newrelic/infra/v2/metrics/events/bulk", consts.VMAgentNamespacedHost(namespace))
+				postExpect(newrelicURL, "application/json", bytes.NewReader(newrelicPayload("newrelic_vmagent_test_metric")), http.StatusAccepted)
+
+				tests.VerifyIngestedMetric(ctx, t, namespace, tenantProm(0), "newrelic_vmagent_test_metric", model.SampleValue(123), nrLabels)
+			})
+
+			It("should ingest data via newrelic protocol to vminsert", Label("id=9d4e2a71-5c38-4f06-b7a9-61e8c3d0f245"), SpecTimeout(consts.VMFunctionalSpecTimeout), func(ctx context.Context) {
+				nsOpts()
+
+				By("Inserting data via NewRelic protocol")
+				newrelicURL := fmt.Sprintf("http://%s/insert/0/newrelic/infra/v2/metrics/events/bulk", consts.VMInsertHost(namespace))
+				postExpect(newrelicURL, "application/json", bytes.NewReader(newrelicPayload("newrelic_vminsert_test_metric")), http.StatusAccepted)
+
+				tests.VerifyIngestedMetric(ctx, t, namespace, tenantProm(0), "newrelic_vminsert_test_metric", model.SampleValue(123), nrLabels)
 			})
 		})
 
@@ -802,6 +843,19 @@ var _ = Describe("VMSingle test", Label("vmsingle"), func() {
 
 				tests.VerifyIngestedMetric(ctx, t, namespace, singleProm(), "datadog.test.metric", model.SampleValue(123),
 					map[string]model.LabelValue{"env": "test", "foo": "bar", "host": "test-host"})
+			})
+		})
+
+		Context("NewRelic", func() {
+			It("should ingest data via newrelic protocol", Label("id=e6a0b8d3-2f94-4c17-9a5e-d7b31c48f092"), SpecTimeout(consts.VMFunctionalSpecTimeout), func(ctx context.Context) {
+				installVMSingle(ctx)
+
+				By("Inserting data via NewRelic protocol")
+				newrelicURL := fmt.Sprintf("http://%s/newrelic/infra/v2/metrics/events/bulk", consts.VMSingleNamespacedHost(namespace))
+				postExpect(newrelicURL, "application/json", bytes.NewReader(newrelicPayload("newrelic_test_metric")), http.StatusAccepted)
+
+				tests.VerifyIngestedMetric(ctx, t, namespace, singleProm(), "newrelic_test_metric", model.SampleValue(123),
+					map[string]model.LabelValue{"eventType": "SystemSample", "entityKey": "test-entity"})
 			})
 		})
 

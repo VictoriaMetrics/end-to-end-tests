@@ -52,6 +52,13 @@ const (
 
 	// ChaosTestMaxDuration is the maximum allowed duration for a Chaos Mesh scenario.
 	ChaosTestMaxDuration = 30 * time.Minute
+	// ChaosInjectTimeout is how long a chaos resource may stay uninjected before it is re-applied.
+	ChaosInjectTimeout = 2 * time.Minute
+	// ChaosInjectAttempts bounds apply/verify cycles for a single chaos resource.
+	ChaosInjectAttempts = 3
+	// NamespaceDeleteGrace is how long namespace deletion may take before stuck
+	// Chaos Mesh finalizers are stripped.
+	NamespaceDeleteGrace = 3 * time.Minute
 	// ChaosSpecTimeout is the maximum duration for a single chaos test spec, covering
 	// VMCluster setup (PollingTimeout), chaos execution (ChaosTestMaxDuration), and DeferCleanup teardown.
 	ChaosSpecTimeout = PollingTimeout + ChaosTestMaxDuration
@@ -365,6 +372,21 @@ func VPACRDsYaml() string { return ManifestsRoot() + "/vpa/crds.yaml" }
 // LogEmitterYaml returns the path to the log-emitter pod manifest used by the
 // VLCollector functional test.
 func LogEmitterYaml() string { return ManifestsRoot() + "/components/log-emitter.yaml" }
+
+// Log shipper images deployed by the VL functional test.
+// Updated by Renovate (see customManagers in renovate.json).
+const (
+	FilebeatImage  = "docker.elastic.co/beats/filebeat:8.15.1"
+	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:3.1.7"
+	FluentdImage   = "fluent/fluentd:v1.17.1-debian-1.0"
+	VectorImage    = "docker.io/timberio/vector:0.56.0-distroless-libc"
+)
+
+// LogShipperYaml returns the path to the pod manifest for the named log shipper
+// (filebeat, fluentbit, fluentd, vector) used by the VL functional test.
+func LogShipperYaml(name string) string {
+	return ManifestsRoot() + "/components/log-shippers/" + name + ".yaml"
+}
 
 // GatewayAPIStandardInstallURL returns the Gateway API standard CRD manifest URL.
 //
