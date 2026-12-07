@@ -366,6 +366,21 @@ func VPACRDsYaml() string { return ManifestsRoot() + "/vpa/crds.yaml" }
 // VLCollector functional test.
 func LogEmitterYaml() string { return ManifestsRoot() + "/components/log-emitter.yaml" }
 
+// Log shipper images deployed by the VL functional test.
+// Updated by Renovate (see customManagers in renovate.json).
+const (
+	FilebeatImage  = "docker.elastic.co/beats/filebeat:8.15.1"
+	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:3.1.7"
+	FluentdImage   = "fluent/fluentd:v1.17.1-debian-1.0"
+	VectorImage    = "docker.io/timberio/vector:0.56.0-distroless-libc"
+)
+
+// LogShipperYaml returns the path to the pod manifest for the named log shipper
+// (filebeat, fluentbit, fluentd, vector) used by the VL functional test.
+func LogShipperYaml(name string) string {
+	return ManifestsRoot() + "/components/log-shippers/" + name + ".yaml"
+}
+
 // GatewayAPIStandardInstallURL returns the Gateway API standard CRD manifest URL.
 //
 // Pinned at v1.4.1 (see GATEWAY_API_VERSION in the Makefile; both the

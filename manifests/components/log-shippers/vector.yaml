@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+data:
+  vector.yaml: |
+    sources:
+      demo:
+        type: demo_logs
+        format: shuffle
+        lines: ["log-shipper-message"]
+        interval: 1
+    sinks:
+      vlogs:
+        inputs: [demo]
+        type: elasticsearch
+        endpoints:
+          - http://log-shipper-vl-host:9428/insert/elasticsearch/
+        mode: bulk
+        api_version: v8
+        compression: gzip
+        healthcheck:
+          enabled: false
+        query:
+          _msg_field: message
+          _time_field: timestamp
+          _stream_fields: host,source_type
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: log-shipper
+  namespace: log-shipper-namespace
+spec:
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  containers:
+  - name: vector
+    image: log-shipper-image
+    args: ["--config", "/cfg/vector.yaml"]
+    volumeMounts:
+    - name: cfg
+      mountPath: /cfg
+  volumes:
+  - name: cfg
+    configMap:
+      name: log-shipper

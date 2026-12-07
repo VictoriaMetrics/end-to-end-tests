@@ -391,6 +391,57 @@ var _ = Describe("VLCluster", Label("vlcluster"), func() {
 		})
 })
 
+var _ = Describe("VLSingle log shippers", Label("vlsingle", "shippers"), func() {
+	const releaseName = "vl-single-test"
+	var vlURL string
+	var testStart time.Time
+
+	BeforeEach(func(ctx context.Context) {
+		testStart = time.Now()
+		namespace = tests.RandomNamespace("vlship")
+		vlURL = installVLSingle(ctx, namespace, releaseName)
+	})
+
+	AfterEach(func(ctx context.Context) {
+		kubeOpts := k8s.NewKubectlOptions("", "", namespace)
+		tests.GatherOnFailureFrom(ctx, t, kubeOpts, namespace, testStart)
+		uninstallRelease(namespace, releaseName)
+		tests.CleanupNamespace(t, kubeOpts, namespace)
+	})
+
+	shippers := []struct{ name, id, image string }{
+		{"filebeat", "7c2e9b14-3f60-4a85-b1d7-0e8a5c64d392", consts.FilebeatImage},
+		{"fluentbit", "e5a07d28-9b13-4c6f-8a42-d1f9b3e70c56", consts.FluentBitImage},
+		{"fluentd", "31f8c6a9-d204-4e7b-95c0-a6b2e8d41f73", consts.FluentdImage},
+		{"vector", "9a64e1b0-c75d-4382-a0f9-5d3c7e2b8164", consts.VectorImage},
+	}
+	for _, shipper := range shippers {
+		It(fmt.Sprintf("should ingest logs shipped by %s", shipper.name),
+			Label("id="+shipper.id),
+			SpecTimeout(consts.VLFunctionalSpecTimeout),
+			func(ctx context.Context) {
+				testLabel := fmt.Sprintf("e2e-%s-%s", shipper.name, namespace)
+				kubeOpts := k8s.NewKubectlOptions("", "", namespace)
+				manifest, err := os.ReadFile(consts.LogShipperYaml(shipper.name))
+				Expect(err).NotTo(HaveOccurred())
+				vlHost, _, _ := strings.Cut(consts.GetVLSingleSvc(releaseName, namespace), ":")
+				podYAML := strings.NewReplacer(
+					"log-shipper-image", shipper.image,
+					"log-shipper-namespace", namespace,
+					"log-shipper-message", testLabel,
+					"log-shipper-vl-host", vlHost,
+				).Replace(string(manifest))
+
+				By("Deploy " + shipper.name)
+				install.KubectlApplyFromString(ctx, t, kubeOpts, podYAML)
+				k8s.WaitUntilPodAvailable(t, kubeOpts, "log-shipper", 60, 5*time.Second)
+
+				By("Wait for the shipped log line in VLSingle")
+				logsFor(ctx, vlURL, fmt.Sprintf("%q", testLabel), time.Now().Add(-5*time.Minute)).Should(ContainSubstring(testLabel))
+			})
+	}
+})
+
 var _ = Describe("VLCollector", Label("vlcollector"), func() {
 	const (
 		singleReleaseName    = "vl-col-single-test"
