@@ -222,7 +222,7 @@ var _ = Describe("VLSingle", Label("vlsingle"), func() {
 		func(ctx context.Context) {
 			testLabel := fmt.Sprintf("e2e-es-%s", namespace)
 			ingestTime := time.Now().UTC()
-			payload := "{\"create\":{}}\n" + logLine(ingestTime, "hello elasticsearch bulk", testLabel) + "\n"
+			payload := esBulkPayload(ingestTime, "hello elasticsearch bulk", testLabel)
 
 			Expect(tests.VLPost(ctx, vlURL+"/insert/elasticsearch/_bulk", "application/json", []byte(payload), "elasticsearch bulk ingest")).To(Succeed())
 
@@ -250,18 +250,37 @@ var _ = Describe("VLSingle", Label("vlsingle"), func() {
 			testLabel := fmt.Sprintf("e2e-otlp-%s", namespace)
 			ingestTime := time.Now().UTC()
 
-			payload, err := proto.Marshal(&collogspb.ExportLogsServiceRequest{
-				ResourceLogs: []*logspb.ResourceLogs{{ScopeLogs: []*logspb.ScopeLogs{{LogRecords: []*logspb.LogRecord{{
-					TimeUnixNano: uint64(ingestTime.UnixNano()),
-					Body:         otlpString("hello otlp logs"),
-					Attributes:   []*commonpb.KeyValue{{Key: "test_id", Value: otlpString(testLabel)}},
-				}}}}}},
-			})
-			Expect(err).NotTo(HaveOccurred())
+			payload := otlpLogsPayload(ingestTime, "hello otlp logs", testLabel)
 
 			Expect(tests.VLPost(ctx, vlURL+"/insert/opentelemetry/v1/logs", "application/x-protobuf", payload, "otlp logs ingest")).To(Succeed())
 
 			logsFor(ctx, vlURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello otlp logs"))
+		})
+
+	It("should ingest DataDog logs",
+		Label("id=d19e7a43-6b05-4f2c-8e9a-3c4b5a61f7d0"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-dd-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := datadogPayload(ingestTime, "hello datadog", testLabel)
+
+			Expect(tests.VLPost(ctx, vlURL+"/insert/datadog/api/v2/logs", "application/json", []byte(payload), "datadog ingest")).To(Succeed())
+
+			logsFor(ctx, vlURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello datadog"))
+		})
+
+	It("should ingest Splunk HEC logs",
+		Label("id=84b2c0e5-9d7f-4a31-a6c8-7f1e3d5b2094"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-splunk-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := splunkPayload(ingestTime, "hello splunk", testLabel)
+
+			Expect(tests.VLPost(ctx, vlURL+"/insert/splunk/services/collector/event", "application/json", []byte(payload), "splunk ingest")).To(Succeed())
+
+			logsFor(ctx, vlURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello splunk"))
 		})
 })
 
@@ -317,6 +336,58 @@ var _ = Describe("VLCluster", Label("vlcluster"), func() {
 		SpecTimeout(consts.VLFunctionalSpecTimeout),
 		func(ctx context.Context) {
 			wildcardQuery(ctx, selectURL).Should(Succeed())
+		})
+
+	It("should ingest Elasticsearch bulk logs",
+		Label("id=b7c41d62-5e0a-4f8b-9a3d-2c6e81f0a9d4"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-es-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := esBulkPayload(ingestTime, "hello elasticsearch bulk", testLabel)
+
+			Expect(tests.VLPost(ctx, insertURL+"/insert/elasticsearch/_bulk", "application/json", []byte(payload), "elasticsearch bulk ingest")).To(Succeed())
+
+			logsFor(ctx, selectURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello elasticsearch bulk"))
+		})
+
+	It("should ingest OTLP logs",
+		Label("id=0e93a5d8-71b4-4c2f-8d16-f4a7b2c95e30"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-otlp-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := otlpLogsPayload(ingestTime, "hello otlp logs", testLabel)
+
+			Expect(tests.VLPost(ctx, insertURL+"/insert/opentelemetry/v1/logs", "application/x-protobuf", payload, "otlp logs ingest")).To(Succeed())
+
+			logsFor(ctx, selectURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello otlp logs"))
+		})
+
+	It("should ingest DataDog logs",
+		Label("id=a2d65f19-c8e3-4b07-93a1-6e5d0b7c4f82"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-dd-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := datadogPayload(ingestTime, "hello datadog", testLabel)
+
+			Expect(tests.VLPost(ctx, insertURL+"/insert/datadog/api/v2/logs", "application/json", []byte(payload), "datadog ingest")).To(Succeed())
+
+			logsFor(ctx, selectURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello datadog"))
+		})
+
+	It("should ingest Splunk HEC logs",
+		Label("id=5f8c3b74-2a91-4d6e-b0c5-91e7a3d2f648"),
+		SpecTimeout(consts.VLFunctionalSpecTimeout),
+		func(ctx context.Context) {
+			testLabel := fmt.Sprintf("e2e-splunk-%s", namespace)
+			ingestTime := time.Now().UTC()
+			payload := splunkPayload(ingestTime, "hello splunk", testLabel)
+
+			Expect(tests.VLPost(ctx, insertURL+"/insert/splunk/services/collector/event", "application/json", []byte(payload), "splunk ingest")).To(Succeed())
+
+			logsFor(ctx, selectURL, fmt.Sprintf(`test_id:%q`, testLabel), ingestTime).Should(ContainSubstring("hello splunk"))
 		})
 })
 
@@ -455,6 +526,34 @@ var _ = Describe("VictoriaLogs Enterprise features", func() {
 
 func otlpString(value string) *commonpb.AnyValue {
 	return &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: value}}
+}
+
+// otlpLogsPayload builds a protobuf OTLP logs request with a single test_id-tagged record.
+func otlpLogsPayload(ts time.Time, msg, testLabel string) []byte {
+	payload, err := proto.Marshal(&collogspb.ExportLogsServiceRequest{
+		ResourceLogs: []*logspb.ResourceLogs{{ScopeLogs: []*logspb.ScopeLogs{{LogRecords: []*logspb.LogRecord{{
+			TimeUnixNano: uint64(ts.UnixNano()),
+			Body:         otlpString(msg),
+			Attributes:   []*commonpb.KeyValue{{Key: "test_id", Value: otlpString(testLabel)}},
+		}}}}}},
+	})
+	Expect(err).NotTo(HaveOccurred())
+	return payload
+}
+
+// datadogPayload builds a DataDog Agent logs request; ddtags become VictoriaLogs fields.
+func datadogPayload(ts time.Time, msg, testLabel string) string {
+	return fmt.Sprintf(`[{"message":%q,"timestamp":%d,"ddtags":"test_id:%s"}]`, msg, ts.UnixMilli(), testLabel)
+}
+
+// splunkPayload builds a Splunk HEC event; "event" is mapped to _msg.
+func splunkPayload(ts time.Time, msg, testLabel string) string {
+	return fmt.Sprintf(`{"event":%q,"time":%d,"test_id":%q}`, msg, ts.Unix(), testLabel)
+}
+
+// esBulkPayload builds an Elasticsearch bulk request with a single record.
+func esBulkPayload(ts time.Time, msg, testLabel string) string {
+	return "{\"create\":{}}\n" + logLine(ts, msg, testLabel) + "\n"
 }
 
 func vmAuthConfig(namespace string) string {
