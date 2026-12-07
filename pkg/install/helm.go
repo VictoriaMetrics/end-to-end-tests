@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
+
+	"k8s.io/apimachinery/pkg/util/wait"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/gruntwork-io/terratest/modules/helm"
@@ -306,6 +309,26 @@ func InstallVMDistributedWithHelm(ctx context.Context, helmChart, valuesFile str
 	WaitForVMClusterToBeOperational(ctx, t, kubeOpts, namespace, "", vmclient, consts.VMClusterWaitTimeout)
 }
 
+const helmChartFetchRetryAttempts = 3
+
+func retryHelmChartFetch(ctx context.Context, backoff wait.Backoff, upgrade func() error) error {
+	var lastErr error
+	err := wait.ExponentialBackoffWithContext(ctx, backoff, func(context.Context) (bool, error) {
+		lastErr = upgrade()
+		if lastErr == nil {
+			return true, nil
+		}
+		if !strings.Contains(lastErr.Error(), "failed to fetch ") || !strings.HasSuffix(strings.TrimSpace(lastErr.Error()), ": 618") {
+			return false, lastErr
+		}
+		return false, nil
+	})
+	if err == wait.ErrWaitTimeout {
+		return lastErr
+	}
+	return err
+}
+
 // InstallVictoriaLogs installs VictoriaLogs single-node and VictoriaLogs Collector via Helm.
 // The collector is configured to ship pod logs to the VictoriaLogs single instance.
 func InstallVictoriaLogs(ctx context.Context, t terratesting.TestingT, namespace, releaseName, collectorReleaseName string) {
@@ -335,7 +358,10 @@ func InstallVictoriaLogs(ctx context.Context, t terratesting.TestingT, namespace
 	}
 
 	By(fmt.Sprintf("Install %s chart", consts.VictoriaLogsSingleChart))
-	err := helm.UpgradeE(t, singleHelmOpts, consts.VictoriaLogsSingleChart, releaseName)
+	chartFetchBackoff := wait.Backoff{Duration: 5 * time.Second, Factor: 2, Steps: helmChartFetchRetryAttempts}
+	err := retryHelmChartFetch(ctx, chartFetchBackoff, func() error {
+		return helm.UpgradeE(t, singleHelmOpts, consts.VictoriaLogsSingleChart, releaseName)
+	})
 	if err != nil {
 		t.Fatalf("Failed to install chart %s: %v", consts.VictoriaLogsSingleChart, err)
 	}
@@ -363,7 +389,9 @@ func InstallVictoriaLogs(ctx context.Context, t terratesting.TestingT, namespace
 	}
 
 	By(fmt.Sprintf("Install %s chart", consts.VictoriaLogsCollectorChart))
-	err = helm.UpgradeE(t, collectorHelmOpts, consts.VictoriaLogsCollectorChart, collectorReleaseName)
+	err = retryHelmChartFetch(ctx, chartFetchBackoff, func() error {
+		return helm.UpgradeE(t, collectorHelmOpts, consts.VictoriaLogsCollectorChart, collectorReleaseName)
+	})
 	if err != nil {
 		t.Fatalf("Failed to install chart %s: %v", consts.VictoriaLogsCollectorChart, err)
 	}

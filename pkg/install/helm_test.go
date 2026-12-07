@@ -1,8 +1,13 @@
 package install
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
+
+	"k8s.io/apimachinery/pkg/util/wait"
 
 	"github.com/stretchr/testify/assert"
 
@@ -444,6 +449,45 @@ func TestBuildVMDistributedValues(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("vmselect-%s.cluster.local.nip.io", namespace), setValues["read.global.vmauth.spec.ingress.host"])
 	assert.Equal(t, fmt.Sprintf("vminsert-%s.cluster.local.nip.io", namespace), setValues["write.global.vmauth.spec.ingress.host"])
 	assert.Equal(t, "vmselect-{{ (.zone).name }}.cluster.local.nip.io", setValues["zoneTpl.read.vmauth.spec.ingress.host"])
+}
+
+func TestRetryHelmChartFetch(t *testing.T) {
+	backoff := wait.Backoff{Duration: time.Millisecond, Factor: 1, Steps: 3}
+	fetchErr := errors.New("error while running command: exit status 1; Error: failed to fetch https://github.com/VictoriaMetrics/helm-charts/releases/download/victoria-logs-single-0.13.14/victoria-logs-single-0.13.14.tgz : 618")
+
+	t.Run("retry fetch error 618", func(t *testing.T) {
+		attempts := 0
+		err := retryHelmChartFetch(context.Background(), backoff, func() error {
+			attempts++
+			if attempts < 3 {
+				return fetchErr
+			}
+			return nil
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, 3, attempts)
+	})
+
+	t.Run("do not retry other errors", func(t *testing.T) {
+		attempts := 0
+		otherErr := errors.New("Error: failed to fetch chart: 404")
+		err := retryHelmChartFetch(context.Background(), backoff, func() error {
+			attempts++
+			return otherErr
+		})
+		assert.ErrorIs(t, err, otherErr)
+		assert.Equal(t, 1, attempts)
+	})
+
+	t.Run("return last error after retries", func(t *testing.T) {
+		attempts := 0
+		err := retryHelmChartFetch(context.Background(), backoff, func() error {
+			attempts++
+			return fetchErr
+		})
+		assert.ErrorIs(t, err, fetchErr)
+		assert.Equal(t, 3, attempts)
+	})
 }
 
 func TestBuildVMDistributedSetFiles(t *testing.T) {
