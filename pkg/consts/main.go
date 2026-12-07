@@ -52,6 +52,13 @@ const (
 
 	// ChaosTestMaxDuration is the maximum allowed duration for a Chaos Mesh scenario.
 	ChaosTestMaxDuration = 30 * time.Minute
+	// ChaosInjectTimeout is how long a chaos resource may stay uninjected before it is re-applied.
+	ChaosInjectTimeout = 2 * time.Minute
+	// ChaosInjectAttempts bounds apply/verify cycles for a single chaos resource.
+	ChaosInjectAttempts = 3
+	// NamespaceDeleteGrace is how long namespace deletion may take before stuck
+	// Chaos Mesh finalizers are stripped.
+	NamespaceDeleteGrace = 3 * time.Minute
 	// ChaosSpecTimeout is the maximum duration for a single chaos test spec, covering
 	// VMCluster setup (PollingTimeout), chaos execution (ChaosTestMaxDuration), and DeferCleanup teardown.
 	ChaosSpecTimeout = PollingTimeout + ChaosTestMaxDuration

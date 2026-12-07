@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gruntwork-io/terratest/modules/k8s"
 	"github.com/gruntwork-io/terratest/modules/logger"
 	terratesting "github.com/gruntwork-io/terratest/modules/testing"
 	"github.com/prometheus/common/model"
+	"github.com/stretchr/testify/require"
 
 	"github.com/VictoriaMetrics/end-to-end-tests/pkg/consts"
 	"github.com/VictoriaMetrics/end-to-end-tests/pkg/promquery"
@@ -119,9 +121,48 @@ func randomString(n int) string {
 	return string(ret)
 }
 
+// CleanupNamespace deletes the namespace. Chaos Mesh resources keep a finalizer that
+// cannot complete once the chaos target is gone, which would block deletion for the
+// whole timeout; strip those if deletion does not finish within consts.NamespaceDeleteGrace.
 func CleanupNamespace(t terratesting.TestingT, kubeOpts *k8s.KubectlOptions, namespace string) {
-	k8s.RunKubectlContext(t, context.Background(), kubeOpts, "delete", "namespace", namespace,
-		"--ignore-not-found=true", "--wait=true", fmt.Sprintf("--timeout=%s", consts.PollingTimeout))
+	ctx := context.Background()
+	k8s.RunKubectlContext(t, ctx, kubeOpts, "delete", "namespace", namespace,
+		"--ignore-not-found=true", "--wait=false")
+
+	waitDeleted := func(timeout time.Duration) error {
+		return k8s.RunKubectlContextE(t, ctx, kubeOpts, "wait", "--for=delete", "namespace/"+namespace,
+			fmt.Sprintf("--timeout=%s", timeout))
+	}
+	if err := waitDeleted(consts.NamespaceDeleteGrace); err == nil {
+		return
+	}
+
+	StripChaosFinalizers(ctx, t, kubeOpts, namespace)
+	require.NoError(t, waitDeleted(consts.PollingTimeout))
+}
+
+// StripChaosFinalizers removes finalizers from all Chaos Mesh resources in the namespace.
+func StripChaosFinalizers(ctx context.Context, t terratesting.TestingT, kubeOpts *k8s.KubectlOptions, namespace string) {
+	resources, err := k8s.RunKubectlAndGetOutputContextE(t, ctx, kubeOpts, "api-resources",
+		"--api-group=chaos-mesh.org", "--namespaced=true", "-o", "name")
+	if err != nil {
+		logger.Default.Logf(t, "listing chaos-mesh resources failed: %v", err)
+		return
+	}
+
+	for _, resource := range strings.Fields(resources) {
+		names, err := k8s.RunKubectlAndGetOutputContextE(t, ctx, kubeOpts, "get", resource, "-n", namespace, "-o", "name")
+		if err != nil {
+			continue
+		}
+		for _, name := range strings.Fields(names) {
+			err := k8s.RunKubectlContextE(t, ctx, kubeOpts, "patch", name, "-n", namespace,
+				"--type=merge", "-p", `{"metadata":{"finalizers":null}}`)
+			if err != nil {
+				logger.Default.Logf(t, "stripping finalizers from %s failed: %v", name, err)
+			}
+		}
+	}
 }
 
 func EnsureNamespaceExists(t terratesting.TestingT, kubeOpts *k8s.KubectlOptions, namespace string) {
