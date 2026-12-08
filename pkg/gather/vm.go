@@ -30,6 +30,7 @@ import (
 
 const vmGatherExportAttempts = 3
 const vmGatherExportTimeout = 5 * time.Minute
+const vmGatherErrorBodyLimit = 4 << 10
 
 var errVMGatherExportFailed = errors.New("vmgather export failed")
 
@@ -73,9 +74,16 @@ func doVMGatherRequest(ctx context.Context, t testing.TestingT, method, targetUR
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		logger.Default.Logf(t, "unexpected status code from %s: %d", step, res.StatusCode)
-		res.Body.Close()
-		return nil, fmt.Errorf("unexpected status code from %s: %d", step, res.StatusCode)
+		defer res.Body.Close()
+
+		// Keep validation details without reading unbounded error responses.
+		responseBody, readErr := io.ReadAll(io.LimitReader(res.Body, vmGatherErrorBodyLimit))
+		err := fmt.Errorf("unexpected status code from %s: %d; response body: %q", step, res.StatusCode, responseBody)
+		if readErr != nil {
+			err = fmt.Errorf("%v; reading response body: %w", err, readErr)
+		}
+		logger.Default.Logf(t, "%v", err)
+		return nil, err
 	}
 	return res, nil
 }

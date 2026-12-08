@@ -179,10 +179,20 @@ var _ = Describe("VM chaos tests", Label("vm-chaos"), func() {
 		for _, before := range storagePods {
 			after := k8s.GetPodContext(t, ctx, kubeOpts, before.Name)
 			Expect(install.PodRestarted(before, after)).To(BeTrue(), "chaos did not restart %s", before.Name)
+
+			By(fmt.Sprintf("Waiting for restarted storage pod %s to become ready", before.Name))
+			k8s.RunKubectlContext(t, ctx, kubeOpts, "wait", "--for=condition=Ready", "pod/"+before.Name,
+				fmt.Sprintf("--timeout=%s", consts.ResourceWaitTimeout))
+		}
+
+		exceptions := append(scenario.CheckAlerts, scenario.AlertExceptions...)
+		if len(storagePods) > 0 {
+			// Workflow completion proves injection ended, not scrape/alert recovery.
+			By("Waiting for alerts to resolve after storage recovery")
+			overwatch.WaitUntilNoAlertsFiring(ctx, t, namespace, exceptions)
 		}
 
 		By("No alerts are firing after chaos")
-		exceptions := append(scenario.CheckAlerts, scenario.AlertExceptions...)
 		overwatch.CheckNoAlertsFiring(ctx, t, namespace, exceptions)
 	}
 

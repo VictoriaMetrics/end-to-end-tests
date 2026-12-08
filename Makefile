@@ -354,7 +354,16 @@ install-ingress-gke: install-kubectl install-helm
 	  --type=strategic -p='{"spec":{"replicas":2,"template":{"spec":{"affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"labelSelector":{"matchLabels":{"app.kubernetes.io/name":"traefik"}},"topologyKey":"kubernetes.io/hostname"}]}}}}}}'
 	kubectl rollout status --namespace kube-system \
 	  deployment/traefik \
-	  --timeout=300s
+	  --timeout=300s || { \
+	    echo "Traefik rollout failed; collecting diagnostics"; \
+	    kubectl -n kube-system get deployment,replicasets,pods -l app.kubernetes.io/name=traefik -o wide || true; \
+	    kubectl -n kube-system describe deployment traefik || true; \
+	    kubectl -n kube-system describe pods -l app.kubernetes.io/name=traefik || true; \
+	    kubectl -n kube-system get events --sort-by=.lastTimestamp || true; \
+	    kubectl -n kube-system logs -l app.kubernetes.io/name=traefik --all-containers=true --prefix --tail=100 --max-log-requests=10 --ignore-errors=true --request-timeout=30s || true; \
+	    kubectl -n kube-system logs -l app.kubernetes.io/name=traefik --all-containers=true --prefix --tail=100 --max-log-requests=10 --ignore-errors=true --previous --request-timeout=30s || true; \
+	    exit 1; \
+	  }
 	# Wait for GKE to assign an ephemeral IP to the LoadBalancer Service.
 	# Forwarding rule provisioning can take longer than 5 minutes on fresh clusters.
 	for i in $$(seq 1 120); do \

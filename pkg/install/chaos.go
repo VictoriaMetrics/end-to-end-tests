@@ -2,12 +2,14 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2" // nolint
 	"github.com/stretchr/testify/require"
@@ -16,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
@@ -29,6 +32,50 @@ import (
 )
 
 var chaosNameSanitizer = regexp.MustCompile(`[^a-z0-9-]`)
+
+const (
+	httpRecoveryAnnotation    = "e2e.victoriametrics.com/reconcile-at"
+	httpRecoveryNudgeInterval = time.Minute
+	httpRecoveryNudgeLimit    = 3
+)
+
+type httpRecoveryNudge struct {
+	attempts int
+	next     time.Time
+}
+
+func (n *httpRecoveryNudge) reconcile(ctx context.Context, resource dynamic.ResourceInterface, obj *unstructured.Unstructured, now time.Time) (bool, error) {
+	if obj.GetKind() != "HTTPChaos" || obj.GetDeletionTimestamp() != nil ||
+		n.attempts >= httpRecoveryNudgeLimit || now.Before(n.next) ||
+		!hasChaosCondition(obj, "AllInjected") || hasChaosCondition(obj, "AllRecovered") {
+		return false, nil
+	}
+	phase, _, _ := unstructured.NestedString(obj.Object, "status", "experiment", "desiredPhase")
+	duration, _, _ := unstructured.NestedString(obj.Object, "spec", "duration")
+	d, err := time.ParseDuration(duration)
+	created := obj.GetCreationTimestamp()
+	if phase != "Run" || err != nil || d <= 0 || created.IsZero() ||
+		!now.After(created.Add(d).Add(httpRecoveryNudgeInterval)) {
+		return false, nil
+	}
+
+	// Chaos Mesh 2.8.9 loses retries when its expiry update fails admission.
+	// Metadata updates pass its watch predicate; requeue without changing the fault.
+	// Keep creationTimestamp/spec/status intact so expiry and recovery remain controller-owned.
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"resourceVersion": obj.GetResourceVersion(),
+		"uid":             obj.GetUID(),
+		"annotations":     map[string]string{httpRecoveryAnnotation: now.Format(time.RFC3339Nano)},
+	}})
+	if err != nil {
+		return false, err
+	}
+
+	n.attempts++
+	n.next = now.Add(httpRecoveryNudgeInterval)
+	_, err = resource.Patch(ctx, obj.GetName(), types.MergePatchType, patch, metav1.PatchOptions{})
+	return true, err
+}
 
 // InstallChaosMesh installs the Chaos Mesh Helm chart into the specified namespace.
 //
@@ -201,6 +248,7 @@ func WaitForChaosScenarioToComplete(ctx context.Context, t terratesting.TestingT
 	chaosTestOverCtx, cancel := context.WithTimeout(context.Background(), consts.ChaosTestMaxDuration)
 	defer cancel()
 
+	var nudge httpRecoveryNudge
 	err := wait.PollUntilContextCancel(chaosTestOverCtx, consts.PollingInterval, false, func(pollCtx context.Context) (bool, error) {
 		if ctx.Err() != nil {
 			return true, nil
@@ -213,7 +261,17 @@ func WaitForChaosScenarioToComplete(ctx context.Context, t terratesting.TestingT
 			return false, err
 		}
 		if chaosType != "workflows" {
-			return hasChaosCondition(obj, "AllRecovered"), nil
+			if hasChaosCondition(obj, "AllRecovered") {
+				return true, nil
+			}
+			if chaosType == "httpchaos" {
+				attempted, err := nudge.reconcile(pollCtx, chaosClient.Resource(gvr).Namespace(namespace), obj, time.Now())
+				if attempted {
+					logger.Default.Logf(t, "Nudged expired HTTPChaos %s reconciliation (attempt %d/%d): %v",
+						scenario, nudge.attempts, httpRecoveryNudgeLimit, err)
+				}
+			}
+			return false, nil
 		}
 
 		return hasChaosCondition(obj, "Accomplished"), nil
