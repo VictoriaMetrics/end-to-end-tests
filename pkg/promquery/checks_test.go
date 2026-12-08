@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -180,6 +181,34 @@ func TestCheckNoAlertsFiring_WithFiringAlerts(t *testing.T) {
 	client.CheckNoAlertsFiring(ctx, mockTest, "ns", []string{})
 
 	assert.True(t, mockTest.failed, "Should fail when alert is firing")
+}
+
+func TestWaitUntilNoAlertsFiring(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v2/alerts", r.URL.Path)
+		assert.Contains(t, r.URL.Query()["filter"], "namespace=storage-recovery")
+		w.Header().Set("Content-Type", "application/json")
+		if requests.Add(1) == 1 {
+			// Restart alerts may remain after pods recover; ServiceDown must resolve.
+			_, _ = fmt.Fprint(w, `[{"labels":{"alertname":"ServiceDown"}},{"labels":{"alertname":"UncleanShutdown"}}]`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `[{"labels":{"alertname":"UncleanShutdown"}}]`)
+	}))
+	defer server.Close()
+
+	client, err := NewPrometheusClient(server.URL)
+	require.NoError(t, err)
+	client.AlertManagerURL = server.URL
+
+	mockTest := &mockTestingT{}
+	client.WaitUntilNoAlertsFiring(context.Background(), mockTest, "storage-recovery", []string{"UncleanShutdown"})
+
+	assert.False(t, mockTest.failed)
+	assert.Equal(t, int32(2), requests.Load(), "ServiceDown must not be excepted")
 }
 
 func TestCheckNoAlertsFiring_QueryError(t *testing.T) {
