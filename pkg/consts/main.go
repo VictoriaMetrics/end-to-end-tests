@@ -378,7 +378,7 @@ func LogEmitterYaml() string { return ManifestsRoot() + "/components/log-emitter
 const (
 	FilebeatImage  = "docker.elastic.co/beats/filebeat:8.15.1"
 	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:3.1.7"
-	FluentdImage   = "fluent/fluentd:v1.17.1-debian-1.0"
+	FluentdImage   = "fluent/fluentd:v1.20.1-debian-1.3"
 	VectorImage    = "docker.io/timberio/vector:0.63.0-distroless-libc"
 )
 
