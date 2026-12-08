@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,77 @@ import (
 	"k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
+
+func TestK6RunnerJobs(t *testing.T) {
+	job := func(n int, condition string) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": "batch/v1", "kind": "Job",
+			"metadata": map[string]interface{}{"name": fmt.Sprintf("scenario-%d", n), "namespace": "test",
+				"labels": map[string]interface{}{"app": "k6", "k6_cr": "scenario", "runner": "true"}},
+			"status": map[string]interface{}{"conditions": []interface{}{
+				map[string]interface{}{"type": condition, "status": "True", "reason": "BackoffLimitExceeded"},
+			}},
+		}}
+	}
+	for _, tc := range []struct {
+		name string
+		jobs []runtime.Object
+		want string
+	}{
+		{"complete", []runtime.Object{job(1, "Complete"), job(2, "Complete")}, ""},
+		{"failed", []runtime.Object{job(1, "Complete"), job(2, "Failed")}, "BackoffLimitExceeded"},
+		{"missing", []runtime.Object{job(1, "Complete")}, "scenario-2"},
+		{"pending", []runtime.Object{job(1, "Complete"), job(2, "Pending")}, "scenario-2"},
+		{"failed with missing runner", []runtime.Object{job(2, "Failed")}, "BackoffLimitExceeded"},
+		{"wrong runner", []runtime.Object{job(1, "Complete"), job(3, "Complete")}, "scenario-2"},
+		{"extra runner", []runtime.Object{job(1, "Complete"), job(2, "Complete"), job(3, "Complete")}, "expected 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := fake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+				{Group: "batch", Version: "v1", Resource: "jobs"}: "JobList",
+			}, tc.jobs...)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+			defer cancel()
+			err := waitForK6Jobs(ctx, client.Resource(schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}).Namespace("test"), "scenario", 2, time.Millisecond)
+			if tc.want == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestK6RunnerJobsWaitForCompletion(t *testing.T) {
+	gvr := schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
+	client := fake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "JobList"})
+	calls := 0
+	client.PrependReactor("list", "jobs", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		calls++
+		status := map[string]interface{}{}
+		if calls > 1 {
+			status["conditions"] = []interface{}{map[string]interface{}{"type": "Complete", "status": "True"}}
+		}
+		return true, &unstructured.UnstructuredList{Items: []unstructured.Unstructured{{Object: map[string]interface{}{
+			"metadata": map[string]interface{}{"name": "scenario-1",
+				"labels": map[string]interface{}{"app": "k6", "k6_cr": "scenario", "runner": "true"}}, "status": status,
+		}}}}, nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	require.NoError(t, waitForK6Jobs(ctx, client.Resource(gvr).Namespace("test"), "scenario", 1, time.Millisecond))
+	require.GreaterOrEqual(t, calls, 2)
+}
+
+func TestK6RunnerJobsListError(t *testing.T) {
+	gvr := schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
+	client := fake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "JobList"})
+	client.PrependReactor("list", "jobs", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, fmt.Errorf("API unavailable")
+	})
+	err := waitForK6Jobs(context.Background(), client.Resource(gvr).Namespace("test"), "scenario", 1, time.Millisecond)
+	require.ErrorContains(t, err, "API unavailable")
+}
 
 func TestK6BackendHealthURLUsesEndpointHost(t *testing.T) {
 	got := k6BackendHealthURL("http://vmselect-vm.monitoring.svc.cluster.local:8481/select/0/prometheus/api/v1/query_range")

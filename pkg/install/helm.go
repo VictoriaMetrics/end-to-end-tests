@@ -197,6 +197,7 @@ func InstallVMK8StackWithHelm(ctx context.Context, helmChart, valuesFile string,
 	By(fmt.Sprintf("Install %s chart", helmChart))
 	err := helm.UpgradeE(t, helmOpts, helmChart, releaseName)
 	if err != nil {
+		diagnoseHelmFailure(namespace)
 		t.Fatalf("Failed to install chart %s: %v", helmChart, err)
 	}
 
