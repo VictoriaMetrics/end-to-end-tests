@@ -377,7 +377,7 @@ func LogEmitterYaml() string { return ManifestsRoot() + "/components/log-emitter
 // Updated by Renovate (see customManagers in renovate.json).
 const (
 	FilebeatImage  = "docker.elastic.co/beats/filebeat:8.15.1"
-	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:3.1.7"
+	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:5.2.1"
 	FluentdImage   = "fluent/fluentd:v1.20.1-debian-1.3"
 	VectorImage    = "docker.io/timberio/vector:0.63.0-distroless-libc"
 )
