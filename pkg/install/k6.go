@@ -448,6 +448,71 @@ func WaitForK6JobsToComplete(ctx context.Context, t terratesting.TestingT, names
 	dynClient := helpers.GetDynamicClient(t, kubeOpts)
 	ri := dynClient.Resource(testRunGVR).Namespace(namespace)
 	waitForK6TestRun(ctx, t, ri, namespace, scenarioName)
+
+	jobs := dynClient.Resource(schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}).Namespace(namespace)
+	if err := waitForK6Jobs(ctx, jobs, scenarioName, parallelism, time.Second); err != nil {
+		t.Fatal(fmt.Sprintf("k6 TestRun %s/%s: %v", namespace, scenarioName, err))
+	}
+}
+
+// waitForK6Jobs waits for Job status, which can lag behind TestRun "finished".
+func waitForK6Jobs(ctx context.Context, jobs dynamic.ResourceInterface, name string, parallelism int, interval time.Duration) error {
+	if parallelism < 1 {
+		return fmt.Errorf("invalid runner count %d", parallelism)
+	}
+	selector := fmt.Sprintf("app=k6,k6_cr=%s,runner=true", name)
+	for {
+		list, err := jobs.List(ctx, metav1.ListOptions{LabelSelector: selector})
+		if err != nil {
+			return fmt.Errorf("list runner jobs: %w", err)
+		}
+		byName := make(map[string]unstructured.Unstructured, len(list.Items))
+		for _, job := range list.Items {
+			byName[job.GetName()] = job
+		}
+		if len(byName) > parallelism {
+			return fmt.Errorf("found %d runner jobs; expected %d", len(byName), parallelism)
+		}
+		var pending []string
+		for i := 1; i <= parallelism; i++ {
+			jobName := fmt.Sprintf("%s-%d", name, i)
+			job, ok := byName[jobName]
+			if !ok {
+				pending = append(pending, jobName+" missing")
+				continue
+			}
+			conditions, _, err := unstructured.NestedSlice(job.Object, "status", "conditions")
+			if err != nil {
+				return fmt.Errorf("runner job %s: %w", jobName, err)
+			}
+			complete := false
+			for _, item := range conditions {
+				condition, ok := item.(map[string]interface{})
+				if !ok || condition["status"] != "True" {
+					continue
+				}
+				switch condition["type"] {
+				case "Failed", "FailureTarget":
+					return fmt.Errorf("runner job %s failed: %v: %v", jobName, condition["reason"], condition["message"])
+				case "Complete":
+					complete = true
+				}
+			}
+			if !complete {
+				pending = append(pending, jobName+" incomplete")
+			}
+		}
+		if len(pending) == 0 && len(byName) == parallelism {
+			return nil
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return fmt.Errorf("runner jobs not complete (%s): %w", strings.Join(pending, ", "), ctx.Err())
+		case <-timer.C:
+		}
+	}
 }
 
 func waitForK6TestRun(ctx context.Context, t terratesting.TestingT, ri dynamic.ResourceInterface, namespace, scenarioName string) {
