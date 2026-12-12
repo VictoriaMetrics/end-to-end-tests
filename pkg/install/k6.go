@@ -41,7 +41,7 @@ const k6RunnerImage = "quay.io/vrutkovs/k6-with-prw-extension:v2.0.0"
 // k6OperatorVersion is the default k6-operator version fetched from GitHub.
 // Keep in sync with the github.com/grafana/k6-operator version in go.mod.
 // Override at runtime with the K6_OPERATOR_VERSION env var (also set in Makefile).
-const k6OperatorVersion = "v1.7.0"
+const k6OperatorVersion = "v1.8.0"
 
 // k6OperatorBundleURL returns the GitHub raw URL for the k6-operator bundle manifest.
 func k6OperatorBundleURL() string {
@@ -333,6 +333,7 @@ func buildAndRunK6TestRun(ctx context.Context, t terratesting.TestingT, kubeOpts
 			// k6 v2 can produce empty inspect output for archived scripts, which makes
 			// k6-operator stop before creating starter and runner jobs.
 			Initializer: &k6v1alpha1.Pod{Disabled: true},
+			Starter:     &k6v1alpha1.Pod{},
 			Runner:      k6RunnerPod(envVars),
 		},
 	}
