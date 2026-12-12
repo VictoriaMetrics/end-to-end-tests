@@ -333,6 +333,7 @@ func buildAndRunK6TestRun(ctx context.Context, t terratesting.TestingT, kubeOpts
 			// k6 v2 can produce empty inspect output for archived scripts, which makes
 			// k6-operator stop before creating starter and runner jobs.
 			Initializer: &k6v1alpha1.Pod{Disabled: true},
+			Starter:     &k6v1alpha1.Pod{},
 			Runner:      k6RunnerPod(envVars),
 		},
 	}
