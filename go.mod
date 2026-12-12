@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
-	github.com/VictoriaMetrics/VictoriaMetrics v1.157.0
+	github.com/VictoriaMetrics/VictoriaMetrics v1.158.0
 	github.com/VictoriaMetrics/operator/api v0.76.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/evanphx/json-patch/v5 v5.9.11
