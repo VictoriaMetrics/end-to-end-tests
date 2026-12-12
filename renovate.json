@@ -45,7 +45,8 @@
       ],
       "groupName": "k6-operator",
       "labels": [
-        "vm-load"
+        "vm-load",
+        "vl-load"
       ]
     },
     {
