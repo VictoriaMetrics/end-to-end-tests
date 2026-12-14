@@ -21,7 +21,7 @@ const (
 	strimziHelmRepo     = "strimzi"
 	strimziHelmRepoURL  = "https://strimzi.io/charts/"
 	strimziHelmChart    = "strimzi/strimzi-kafka-operator"
-	strimziHelmVersion  = "1.3.1"
+	strimziHelmVersion  = "1.4.0"
 	strimziReleaseName  = "strimzi-kafka-operator"
 	strimziOperatorName = "strimzi-cluster-operator"
 )
