@@ -8,6 +8,16 @@
   "rebaseWhen": "conflicted",
   "packageRules": [
     {
+      "description": "Group routine updates separately from VM, VL, VT, and operator versions and charts",
+      "matchPackageNames": [
+        "!/^(?:.*\\/)?victoriametrics\\/(?:victoria-?(?:metrics|logs|traces)|operator|vm(?:agent|alert|auth|backup|insert|restore|select|storage)|v[lt](?:agent|insert|select|storage))(?:[-/].*)?$/i",
+        "!/^victoria-(?:metrics|logs|traces)(?:-.*)?$/i"
+      ],
+      "groupName": "dependency updates",
+      "groupSlug": "dependency-updates",
+      "separateMajorMinor": false
+    },
+    {
       "matchPackageNames": [
         "google.golang.org/protobuf"
       ],
@@ -43,7 +53,7 @@
       "matchPackageNames": [
         "github.com/grafana/k6-operator"
       ],
-      "groupName": "k6-operator",
+
       "labels": [
         "vm-load",
         "vl-load"
@@ -53,7 +63,7 @@
       "matchPackageNames": [
         "sigs.k8s.io/gateway-api"
       ],
-      "groupName": "gateway-api",
+
       "labels": [
         "vm-functional"
       ],
@@ -64,7 +74,7 @@
         "strimzi-kafka-operator",
         "strimzi/kafka"
       ],
-      "groupName": "strimzi",
+
       "labels": [
         "vm-enterprise"
       ]
@@ -77,13 +87,7 @@
         "gomodTidy"
       ]
     },
-    {
-      "matchPackageNames": [
-        "go",
-        "golang"
-      ],
-      "groupName": "golang"
-    },
+
     {
       "matchPackageNames": [
         "quay.io/victoriametrics/vmstorage",
