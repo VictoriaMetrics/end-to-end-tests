@@ -39,10 +39,9 @@ provider "kubernetes" {
 
 # Create GKE cluster
 resource "google_container_cluster" "primary" {
-  name                     = var.cluster_name
-  location                 = coalesce(var.zone, var.region)
-  remove_default_node_pool = false
-  deletion_protection      = false
+  name                = var.cluster_name
+  location            = coalesce(var.zone, var.region)
+  deletion_protection = false
 
   network           = data.google_compute_network.vpc.self_link
   datapath_provider = "ADVANCED_DATAPATH"
