@@ -379,7 +379,7 @@ const (
 	FilebeatImage  = "docker.elastic.co/beats/filebeat:9.6.0"
 	FluentBitImage = "cr.fluentbit.io/fluent/fluent-bit:5.2.2"
 	FluentdImage   = "fluent/fluentd:v1.20.1-debian-1.3"
-	VectorImage    = "docker.io/timberio/vector:0.63.0-distroless-libc"
+	VectorImage    = "docker.io/timberio/vector:0.64.0-distroless-libc"
 )
 
 // LogShipperYaml returns the path to the pod manifest for the named log shipper
