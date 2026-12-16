@@ -71,6 +71,9 @@ COMMON_ENV = [
 ]
 
 K8S_VERSIONS = [
+    # Not available yet on k3s
+    # "1.38",
+
     "1.37",
     "1.36",
     "1.35",
@@ -79,10 +82,8 @@ K8S_VERSIONS = [
     "1.32",
     "1.31",
     "1.30",
-
-    # disabled until preStop Sleep handler is handled by operator (0.74+)
-    #"1.29",
-    #"1.28",
+    "1.29",
+    "1.28",
 ]
 
 SUITES = [
