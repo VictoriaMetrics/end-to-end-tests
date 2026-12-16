@@ -19,6 +19,20 @@
     },
     {
       "matchPackageNames": [
+        "github.com/prometheus/alertmanager"
+      ],
+      "groupName": "alertmanager updates",
+      "groupSlug": "alertmanager-updates"
+    },
+    {
+      "matchPackageNames": [
+        "k8s.io/kube-openapi"
+      ],
+      "groupName": "kube-openapi updates",
+      "groupSlug": "kube-openapi-updates"
+    },
+    {
+      "matchPackageNames": [
         "google.golang.org/protobuf"
       ],
       "enabled": false
