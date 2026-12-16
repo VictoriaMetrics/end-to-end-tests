@@ -9,7 +9,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/go-openapi/runtime v0.34.0
-	github.com/go-openapi/strfmt v0.28.0
+	github.com/go-openapi/strfmt v0.28.1
 	github.com/google/uuid v1.6.0
 	github.com/grafana/k6-operator v1.8.0
 	github.com/gruntwork-io/terratest v1.0.1
