@@ -1,5 +1,5 @@
-ARG GO_VERSION=1.27.4
-FROM quay.io/vrutkovs/e2e-runner:golang-1.27.4
+ARG GO_VERSION=1.27.5
+FROM quay.io/vrutkovs/e2e-runner:golang-1.27.5
 
 ARG OPENTOFU_VERSION=1.13.11
 
