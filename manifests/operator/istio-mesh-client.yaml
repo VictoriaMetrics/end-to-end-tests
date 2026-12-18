@@ -1,0 +1,17 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: strict-mtls
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: istio-client
+spec:
+  containers:
+    - name: curl
+      image: curlimages/curl:8.16.0
+      command: ["sleep", "3600"]

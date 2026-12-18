@@ -94,6 +94,17 @@
       ]
     },
     {
+      "matchDatasources": [
+        "helm"
+      ],
+      "matchPackageNames": [
+        "istiod"
+      ],
+      "labels": [
+        "operator"
+      ]
+    },
+    {
       "matchManagers": [
         "gomod"
       ],
@@ -771,6 +782,19 @@
       "datasourceTemplate": "helm",
       "depNameTemplate": "traefik",
       "registryUrlTemplate": "https://traefik.github.io/charts",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "ISTIO_CHART_VERSION \\?= (?<currentValue>[0-9][0-9.]+)"
+      ],
+      "datasourceTemplate": "helm",
+      "depNameTemplate": "istiod",
+      "registryUrlTemplate": "https://blob.istio.io/istio-release/charts",
       "versioningTemplate": "semver"
     }
   ],
