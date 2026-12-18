@@ -1,7 +1,7 @@
 ARG GO_VERSION=1.27.5
 FROM quay.io/vrutkovs/e2e-runner:golang-1.27.5
 
-ARG OPENTOFU_VERSION=1.13.11
+ARG OPENTOFU_VERSION=1.13.12
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
