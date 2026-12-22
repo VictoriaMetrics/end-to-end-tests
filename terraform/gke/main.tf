@@ -150,7 +150,7 @@ resource "google_container_cluster" "primary" {
   }
 
   logging_config {
-    enable_components = []
+    enable_components = var.enable_vpa ? ["SYSTEM_COMPONENTS", "KCP_VPA"] : []
   }
 }
 
