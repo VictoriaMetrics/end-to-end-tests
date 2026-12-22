@@ -136,8 +136,7 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 		PreInstallFunc func(ctx context.Context, kubeOpts *k8s.KubectlOptions, namespace string) []jsonpatch.Patch
 		// SetupFunc runs after VMCluster installation and before the k6 run.
 		SetupFunc func(ctx context.Context, kubeOpts *k8s.KubectlOptions, namespace, clusterName string)
-		// EnableHPA, if true, installs a Kubernetes HorizontalPodAutoscaler targeting the
-		// requestsLoadBalancer VMAuth Deployment (vmauth-<clusterName>). Requires EnableLB.
+		// EnableHPA configures HPAs for VMCluster components and, if enabled, VMAuth.
 		EnableHPA bool
 		// EnableVPA, if true, configures VerticalPodAutoscalers on vminsert, vmselect,
 		// and vmstorage via the VMCluster spec. Requires VM_VPA_API_ENABLED to be set on
@@ -247,19 +246,22 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 		}
 
 		// Requests stay below dedicated-node capacity while limits preserve runtime protection.
-		type componentResources struct{ cpuReq, memReq, memLimit string }
-		componentResourceMap := map[string]componentResources{
+		componentResources := []struct {
+			component       string
+			cpuMilli, memMi int
+			memLimit        string
+		}{
 			// vminsert/vmselect memory requests raised to match observed peak usage
 			// (~469Mi/~1740Mi); vmselect limit also raised, its peak sat at 85% of 2Gi.
-			"vminsert":  {"300m", "512Mi", "1Gi"},
-			"vmselect":  {"300m", "1792Mi", "2560Mi"},
-			"vmstorage": {"400m", "1536Mi", "3Gi"},
+			{"vminsert", 300, 512, "1Gi"},
+			{"vmselect", 300, 1792, "2560Mi"},
+			{"vmstorage", 400, 1536, "3Gi"},
 		}
-		for component, res := range componentResourceMap {
+		for _, res := range componentResources {
 			patches = append(patches, tests.NewJSONPatchBuilder().
-				Add(fmt.Sprintf("/spec/%s/resources/requests/cpu", component), res.cpuReq).
-				Add(fmt.Sprintf("/spec/%s/resources/requests/memory", component), res.memReq).
-				Add(fmt.Sprintf("/spec/%s/resources/limits/memory", component), res.memLimit).
+				Add(fmt.Sprintf("/spec/%s/resources/requests/cpu", res.component), fmt.Sprintf("%dm", res.cpuMilli)).
+				Add(fmt.Sprintf("/spec/%s/resources/requests/memory", res.component), fmt.Sprintf("%dMi", res.memMi)).
+				Add(fmt.Sprintf("/spec/%s/resources/limits/memory", res.component), res.memLimit).
 				MustBuild())
 		}
 		// "vmagent-relabel" overrides vmselect memory: 20 remote writes each stamp a distinct
@@ -270,6 +272,14 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 				Add("/spec/vmselect/resources/requests/memory", "2560Mi").
 				Add("/spec/vmselect/resources/limits/memory", "4Gi").
 				MustBuild())
+		}
+		hpaTargets := []struct {
+			component, workload string
+			minReplicas         int32
+		}{
+			{"vminsert", "deployment", 1},
+			{"vmselect", "statefulset", 1},
+			{"vmstorage", "statefulset", 2},
 		}
 		if scenario.EnableHPA {
 			// Configure HPAs via VMCluster spec so the operator manages them natively
@@ -299,33 +309,27 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 			scaleDownPolicy := []interface{}{
 				map[string]interface{}{"type": "Pods", "value": int32(1), "periodSeconds": int32(60)},
 			}
-			for _, component := range []string{"vminsert", "vmselect"} {
+			for _, target := range hpaTargets {
+				behaviour := map[string]interface{}{"scaleUp": scaleUpBehaviour}
+				// The operator rejects vmstorage scale-down behaviour.
+				if target.component != "vmstorage" {
+					behaviour["scaleDown"] = map[string]interface{}{
+						"stabilizationWindowSeconds": int32(120),
+						"policies":                   scaleDownPolicy,
+					}
+				}
+				specPath := "/spec/" + target.component
+				// Start at the HPA floor so initial replicas can't count as scale-up.
 				patches = append(patches, tests.NewJSONPatchBuilder().
-					Add(fmt.Sprintf("/spec/%s/hpa", component), map[string]interface{}{
-						"minReplicas": int32(1),
+					Add(specPath+"/replicaCount", target.minReplicas).
+					Add(specPath+"/hpa", map[string]interface{}{
+						"minReplicas": target.minReplicas,
 						"maxReplicas": int32(4),
 						"metrics":     hpaMetrics,
-						"behaviour": map[string]interface{}{
-							"scaleUp": scaleUpBehaviour,
-							"scaleDown": map[string]interface{}{
-								"stabilizationWindowSeconds": int32(120),
-								"policies":                   scaleDownPolicy,
-							},
-						},
+						"behaviour":   behaviour,
 					}).
 					MustBuild())
 			}
-			// vmstorage: operator webhook rejects scaleDown behaviour — omit it.
-			patches = append(patches, tests.NewJSONPatchBuilder().
-				Add("/spec/vmstorage/hpa", map[string]interface{}{
-					"minReplicas": int32(2),
-					"maxReplicas": int32(4),
-					"metrics":     hpaMetrics,
-					"behaviour": map[string]interface{}{
-						"scaleUp": scaleUpBehaviour,
-					},
-				}).
-				MustBuild())
 			if scenario.EnableLB {
 				patches = append(patches, tests.NewJSONPatchBuilder().
 					Add("/spec/requestsLoadBalancer/spec/replicaCount", 4).
@@ -407,6 +411,54 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 		).EqualTo(model.SampleValue(0))
 		tests.CheckSLI(checkMetric, tests.VMClusterSLIPanels(namespace))
 		scenario.VerificationFunc(checkMetric, namespace, scenarioName)
+
+		if scenario.EnableHPA {
+			// Use raw samples from the load window, including changes between query steps.
+			metricWindow := fmt.Sprintf("[%ds] @ %d", metricEnd.Unix()-metricStart.Unix(), metricEnd.Unix())
+			var scaled []string
+			for _, target := range hpaTargets {
+				name := target.component + "-" + clusterName
+				desired := fmt.Sprintf(`kube_horizontalpodautoscaler_status_desired_replicas{namespace=%q,horizontalpodautoscaler=%q}`, namespace, name)
+				ready := fmt.Sprintf(`kube_%[1]s_status_replicas_ready{namespace=%[2]q,%[1]s=%[3]q}`, target.workload, namespace, name)
+				scaled = append(scaled, fmt.Sprintf(`(max_over_time(%[1]s%[3]s) > %[4]d
+					and on() max_over_time(%[2]s%[3]s) > %[4]d
+					and on() increases_over_time(%[2]s%[3]s) > 0)`,
+					ready, desired, metricWindow, target.minReplicas))
+			}
+			checkMetric("An HPA added ready VMCluster replicas", "count("+strings.Join(scaled, " or ")+") or vector(0)").Greater(0)
+		}
+		if scenario.EnableVPA {
+			By("Waiting for VPA to change CPU or memory requests on a running VMCluster pod")
+			resizeCtx, cancel := context.WithTimeout(ctx, consts.VPALoadResizeTimeout)
+			defer cancel()
+			Eventually(resizeCtx, func(g Gomega) {
+				// GKE can prepare replacement capacity near the end of load and apply
+				// changes later. Extend only the VPA window while keeping its start fixed.
+				end := time.Now().Unix()
+				window := fmt.Sprintf("[%ds] @ %d", end-metricStart.Unix(), end)
+				var resized []string
+				for _, res := range componentResources {
+					for _, request := range []struct {
+						resource, unit string
+						baseline       float64
+					}{
+						{"cpu", "core", float64(res.cpuMilli) / 1000},
+						{"memory", "byte", float64(res.memMi) * 1024 * 1024},
+					} {
+						metric := fmt.Sprintf(`kube_pod_container_resource_requests{namespace=%q,container=%q,resource=%q,unit=%q}`,
+							namespace, res.component, request.resource, request.unit)
+						resized = append(resized, fmt.Sprintf(`max_over_time(%s%s) > %g`, metric, window, request.baseline),
+							fmt.Sprintf(`min_over_time(%s%s) < %g`, metric, window, request.baseline))
+					}
+				}
+				running := fmt.Sprintf(`max_over_time(kube_pod_status_phase{namespace=%q,phase="Running"}%s) == 1`, namespace, window)
+				query := "count((" + strings.Join(resized, " or ") + ") and on(namespace,pod) (" + running + ")) or vector(0)"
+				_, value, err := overwatch.VectorScan(resizeCtx, query)
+				g.Expect(err).NotTo(HaveOccurred(), "query VPA changes in namespace %s over %s", namespace, window)
+				g.Expect(value).To(BeNumerically(">", 0), "no VPA request change in namespace %s over %s", namespace, window)
+			}).WithPolling(consts.PollingInterval).Should(Succeed(),
+				"no VPA request change observed in namespace %s", namespace)
+		}
 	}
 
 	DescribeTable("prw2-50vus-10mins load test",
@@ -584,10 +636,8 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 			},
 		}),
 		// HPA with load-balancers: VMCluster is deployed with a VMAuth requests load-balancer
-		// and HorizontalPodAutoscalers on vminsert, vmselect, and vmstorage (1–4 replicas each,
-		// triggered at 50% CPU / 80% memory). The ramping-metrics k6 scenario ramps insert
-		// rate from 0 to 50k/s over 3.5 minutes then back to 0. Validates that the HPA scales
-		// pods up under load and the LB distributes traffic without errors.
+		// and HPAs on vminsert, vmselect, and vmstorage. At least one VMCluster
+		// component must gain ready replicas during the load run.
 		Entry("HPA with load-balancers", Label("id=c3d4e5f6-a7b8-9012-cdef-123456789abc"), SpecTimeout(35*time.Minute), FlakeAttempts(2), LoadScenario{
 			ScenarioName: "hpa",
 			EnableLB:     true,
@@ -862,10 +912,8 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 			},
 		}),
 		// VPA load test: VMCluster is deployed with VerticalPodAutoscalers on vminsert,
-		// vmselect, and vmstorage (updateMode=Auto). The ramping-metrics k6 scenario ramps
-		// insert rate from 0 to 50k/s over 3.5 minutes then back to 0. Validates that VPA
-		// objects are created and that inserts succeed under ramping load.
-		// Requires VM_VPA_API_ENABLED=true on the operator and VPA CRDs installed.
+		// vmselect, and vmstorage (updateMode=Auto). At least one running VMCluster
+		// pod must have CPU or memory requests changed from the configured baseline.
 		Entry("VPA with ramping load", Label("id=5fa34265-4986-4030-b1b8-d45a370c999d"), SpecTimeout(35*time.Minute), FlakeAttempts(2), LoadScenario{
 			ScenarioName: "vpa",
 			EnableVPA:    true,

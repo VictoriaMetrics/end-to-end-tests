@@ -49,6 +49,10 @@ resource "google_container_cluster" "primary" {
 
   min_master_version = var.k8s_version
 
+  vertical_pod_autoscaling {
+    enabled = var.enable_vpa
+  }
+
   cluster_autoscaling {
     enabled             = var.enable_autoscaling
     autoscaling_profile = var.autoscaling_profile
@@ -146,7 +150,7 @@ resource "google_container_cluster" "primary" {
   }
 
   logging_config {
-    enable_components = []
+    enable_components = var.enable_vpa ? ["SYSTEM_COMPONENTS", "KCP_VPA"] : []
   }
 }
 

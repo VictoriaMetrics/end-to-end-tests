@@ -484,12 +484,14 @@ gcloud-auth:
 	if [ -z "$(GOOGLE_APPLICATION_CREDENTIALS)" ]; then echo "GOOGLE_APPLICATION_CREDENTIALS is not set"; exit 1; fi
 	gcloud auth activate-service-account --key-file="$(GOOGLE_APPLICATION_CREDENTIALS)"
 
+GKE_ENABLE_VPA = $(if $(filter vm-load,$(TEST_SUITE)),true,false)
+
 .PHONY: gke-provision
 gke-provision: gcloud-auth
 	if [ -z "$(PROJECT_ID)" ]; then echo "PROJECT_ID is not set"; exit 1; fi
 	cd terraform/gke && \
 		tofu init && \
-		tofu apply -auto-approve -state=/tmp/terraform-$(CLUSTER_ID).tfstate -var="cluster_name=$(CLUSTER_ID)" -var="k8s_version=$(K8S_VERSION)" -var="region=$(GCP_REGION)" -var="zone=$(GCP_ZONE)" -var="project_id=$(PROJECT_ID)" -var="monitoring_min_node_count=$(MONITORING_MIN_NODE_COUNT)" -var="monitoring_max_node_count=$(MONITORING_MAX_NODE_COUNT)"
+		tofu apply -auto-approve -state=/tmp/terraform-$(CLUSTER_ID).tfstate -var="cluster_name=$(CLUSTER_ID)" -var="k8s_version=$(K8S_VERSION)" -var="region=$(GCP_REGION)" -var="zone=$(GCP_ZONE)" -var="project_id=$(PROJECT_ID)" -var="monitoring_min_node_count=$(MONITORING_MIN_NODE_COUNT)" -var="monitoring_max_node_count=$(MONITORING_MAX_NODE_COUNT)" -var="enable_vpa=$(GKE_ENABLE_VPA)"
 
 .PHONY: gke-prepare-access
 gke-prepare-access: gcloud-auth
@@ -562,7 +564,7 @@ ifeq ($(TEST_SUITE),operator)
 else
 	cd terraform/gke && \
 		tofu init && \
-		tofu destroy -auto-approve -state=/tmp/terraform-$(CLUSTER_ID).tfstate -var="cluster_name=$(CLUSTER_ID)" -var="k8s_version=$(K8S_VERSION)" -var="region=$(GCP_REGION)" -var="zone=$(GCP_ZONE)" -var="project_id=$(PROJECT_ID)"
+		tofu destroy -auto-approve -state=/tmp/terraform-$(CLUSTER_ID).tfstate -var="cluster_name=$(CLUSTER_ID)" -var="k8s_version=$(K8S_VERSION)" -var="region=$(GCP_REGION)" -var="zone=$(GCP_ZONE)" -var="project_id=$(PROJECT_ID)" -var="enable_vpa=$(GKE_ENABLE_VPA)"
 endif
 	rm -f $(TOKEN_FILE) $(CA_FILE) $(SERVER_FILE) $(KUBECONFIG_FILE) $(INGRESS_IP_FILE) /tmp/terraform-$(CLUSTER_ID).tfstate /tmp/terraform-$(CLUSTER_ID).tfstate.backup
 	# Disk cleanup

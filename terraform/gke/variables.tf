@@ -91,3 +91,9 @@ variable "vpc_name" {
   description = "The name of the existing GCP VPC network to use for the cluster and firewall"
   type        = string
 }
+
+variable "enable_vpa" {
+  description = "Enable GKE-managed Vertical Pod Autoscaling"
+  type        = bool
+  default     = false
+}
