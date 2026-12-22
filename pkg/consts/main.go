@@ -50,6 +50,9 @@ const (
 	// K6JobMaxDuration is the maximum allowed duration for a K6 load test job.
 	K6JobMaxDuration = 20 * time.Minute
 
+	// VPALoadResizeTimeout allows VPA to apply recommendations after load completes.
+	VPALoadResizeTimeout = 5 * time.Minute
+
 	// ChaosTestMaxDuration is the maximum allowed duration for a Chaos Mesh scenario.
 	ChaosTestMaxDuration = 30 * time.Minute
 	// ChaosInjectTimeout is how long a chaos resource may stay uninjected before it is re-applied.

@@ -412,9 +412,9 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 		tests.CheckSLI(checkMetric, tests.VMClusterSLIPanels(namespace))
 		scenario.VerificationFunc(checkMetric, namespace, scenarioName)
 
-		// Use raw samples from the load window, including changes between query steps.
-		metricWindow := fmt.Sprintf("[%ds] @ %d", metricEnd.Unix()-metricStart.Unix(), metricEnd.Unix())
 		if scenario.EnableHPA {
+			// Use raw samples from the load window, including changes between query steps.
+			metricWindow := fmt.Sprintf("[%ds] @ %d", metricEnd.Unix()-metricStart.Unix(), metricEnd.Unix())
 			var scaled []string
 			for _, target := range hpaTargets {
 				name := target.component + "-" + clusterName
@@ -428,24 +428,36 @@ var _ = Describe("Load tests", Label("load-test"), func() {
 			checkMetric("An HPA added ready VMCluster replicas", "count("+strings.Join(scaled, " or ")+") or vector(0)").Greater(0)
 		}
 		if scenario.EnableVPA {
-			var resized []string
-			for _, res := range componentResources {
-				for _, request := range []struct {
-					resource, unit string
-					baseline       float64
-				}{
-					{"cpu", "core", float64(res.cpuMilli) / 1000},
-					{"memory", "byte", float64(res.memMi) * 1024 * 1024},
-				} {
-					metric := fmt.Sprintf(`kube_pod_container_resource_requests{namespace=%q,container=%q,resource=%q,unit=%q}`,
-						namespace, res.component, request.resource, request.unit)
-					resized = append(resized, fmt.Sprintf(`max_over_time(%s%s) > %g`, metric, metricWindow, request.baseline),
-						fmt.Sprintf(`min_over_time(%s%s) < %g`, metric, metricWindow, request.baseline))
+			By("Waiting for VPA to change CPU or memory requests on a running VMCluster pod")
+			resizeCtx, cancel := context.WithTimeout(ctx, consts.VPALoadResizeTimeout)
+			defer cancel()
+			Eventually(resizeCtx, func(g Gomega) {
+				// GKE can prepare replacement capacity near the end of load and apply
+				// changes later. Extend only the VPA window while keeping its start fixed.
+				end := time.Now().Unix()
+				window := fmt.Sprintf("[%ds] @ %d", end-metricStart.Unix(), end)
+				var resized []string
+				for _, res := range componentResources {
+					for _, request := range []struct {
+						resource, unit string
+						baseline       float64
+					}{
+						{"cpu", "core", float64(res.cpuMilli) / 1000},
+						{"memory", "byte", float64(res.memMi) * 1024 * 1024},
+					} {
+						metric := fmt.Sprintf(`kube_pod_container_resource_requests{namespace=%q,container=%q,resource=%q,unit=%q}`,
+							namespace, res.component, request.resource, request.unit)
+						resized = append(resized, fmt.Sprintf(`max_over_time(%s%s) > %g`, metric, window, request.baseline),
+							fmt.Sprintf(`min_over_time(%s%s) < %g`, metric, window, request.baseline))
+					}
 				}
-			}
-			running := fmt.Sprintf(`max_over_time(kube_pod_status_phase{namespace=%q,phase="Running"}%s) == 1`, namespace, metricWindow)
-			query := "count((" + strings.Join(resized, " or ") + ") and on(namespace,pod) (" + running + ")) or vector(0)"
-			checkMetric("VPA changed CPU or memory requests on a running VMCluster pod", query).Greater(0)
+				running := fmt.Sprintf(`max_over_time(kube_pod_status_phase{namespace=%q,phase="Running"}%s) == 1`, namespace, window)
+				query := "count((" + strings.Join(resized, " or ") + ") and on(namespace,pod) (" + running + ")) or vector(0)"
+				_, value, err := overwatch.VectorScan(resizeCtx, query)
+				g.Expect(err).NotTo(HaveOccurred(), "query VPA changes in namespace %s over %s", namespace, window)
+				g.Expect(value).To(BeNumerically(">", 0), "no VPA request change in namespace %s over %s", namespace, window)
+			}).WithPolling(consts.PollingInterval).Should(Succeed(),
+				"no VPA request change observed in namespace %s", namespace)
 		}
 	}
 
