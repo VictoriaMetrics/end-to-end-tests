@@ -57,6 +57,7 @@ var (
 	vmK8sStackChartPath       string
 	vmK8sStackChartVersion    string
 	vmDistributedChartVersion string
+	vpaChartVersion           string
 
 	vlSingleChartVersion    string
 	vlCollectorChartVersion string
@@ -115,6 +116,7 @@ func init() {
 	flag.StringVar(&vmK8sStackChartPath, "vm-k8s-stack-chart-path", os.Getenv("VM_K8S_STACK_CHART_PATH"), "Helm chart reference for victoria-metrics-k8s-stack (repo shorthand or local path); overrides the published chart")
 	flag.StringVar(&vmK8sStackChartVersion, "vm-k8s-stack-chart-version", os.Getenv("VM_K8S_STACK_CHART_VERSION"), "Helm chart version for victoria-metrics-k8s-stack")
 	flag.StringVar(&vmDistributedChartVersion, "vm-distributed-chart-version", os.Getenv("VM_DISTRIBUTED_CHART_VERSION"), "Helm chart version for victoria-metrics-distributed")
+	flag.StringVar(&vpaChartVersion, "vpa-chart-version", os.Getenv("VPA_CHART_VERSION"), "Helm chart version for Fairwinds VPA")
 	flag.StringVar(&vlSingleChartVersion, "vl-single-chart-version", os.Getenv("VL_SINGLE_CHART_VERSION"), "Helm chart version for victoria-logs-single")
 	flag.StringVar(&vlCollectorChartVersion, "vl-collector-chart-version", os.Getenv("VL_COLLECTOR_CHART_VERSION"), "Helm chart version for victoria-logs-collector")
 	flag.StringVar(&vlVersion, "vl-version", os.Getenv("VL_VERSION"), "VictoriaLogs image tag")
@@ -189,6 +191,7 @@ func Init() {
 	}
 	consts.SetVMK8sStackChartVersion(vmK8sStackChartVersion)
 	consts.SetVMDistributedChartVersion(vmDistributedChartVersion)
+	consts.SetVPAChartVersion(vpaChartVersion)
 	consts.SetVLSingleChartVersion(vlSingleChartVersion)
 	consts.SetVLCollectorChartVersion(vlCollectorChartVersion)
 	consts.SetVLVersion(vlVersion)

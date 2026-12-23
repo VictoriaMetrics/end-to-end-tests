@@ -11,6 +11,7 @@ VMGATHER_VERSION ?= v1.13.0
 GINKGO_VERSION ?= latest
 OPENTOFU_VERSION ?= 1.13.12
 TRAEFIK_CHART_VERSION ?= 43.3.1
+VPA_CHART_VERSION ?= 4.12.5
 export K6_OPERATOR_VERSION ?= v1.8.0
 export GATEWAY_API_VERSION ?= v1.4.1
 
@@ -182,6 +183,7 @@ EXTRA_FLAGS := -operator-registry=$(OPERATOR_REGISTRY) \
 	-operator-repository=$(OPERATOR_REPOSITORY) \
 	-operator-tag=$(OPERATOR_TAG) \
 	-operator-chart-version=$(OPERATOR_CHART_VERSION) \
+	-vpa-chart-version=$(VPA_CHART_VERSION) \
 	-argocd-version=$(ARGOCD_VERSION) \
 	-vm-vmsingledefault-image=$(VM_VMSINGLEDEFAULT_IMAGE) \
 	-vm-vmsingledefault-version=$(VM_VMSINGLEDEFAULT_VERSION) \

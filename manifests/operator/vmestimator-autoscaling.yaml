@@ -1,0 +1,12 @@
+apiVersion: operator.victoriametrics.com/v1
+kind: VMEstimator
+metadata:
+  name: autoscaling
+spec:
+  streamsConfigMap:
+    name: estimator-streams
+    key: streams.yaml
+  storage:
+    replicaCount: 1
+  select:
+    replicaCount: 1

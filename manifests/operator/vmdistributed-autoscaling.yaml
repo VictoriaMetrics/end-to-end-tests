@@ -1,0 +1,22 @@
+apiVersion: operator.victoriametrics.com/v1alpha1
+kind: VMDistributed
+metadata:
+  name: autoscaling
+spec:
+  vmauth:
+    spec:
+      unauthorizedUserAccessSpec:
+        targetRefs:
+          - name: write
+          - name: read
+  zoneCommon:
+    vmcluster:
+      spec:
+        retentionPeriod: 1d
+        vminsert: {replicaCount: 1}
+        vmselect: {replicaCount: 1}
+        vmstorage: {replicaCount: 1}
+  zones:
+    - name: local
+      vmagent:
+        name: autoscaling-zone-agent
