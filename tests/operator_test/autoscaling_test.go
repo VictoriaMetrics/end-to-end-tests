@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/gruntwork-io/terratest/modules/helm"
@@ -27,6 +28,10 @@ const (
 	scaleLabel  = "e2e.victoriametrics.com/scale-target"
 	baselineCPU = "50m"
 	scaledCPU   = "250m"
+
+	hpaScaleTimeout = 90 * time.Second
+	// VPA must collect metrics, evict the old pod, and wait for its replacement.
+	vpaScaleTimeout = 2 * time.Minute
 )
 
 type scaleCase struct {
@@ -77,7 +82,8 @@ var _ = Describe("operator autoscaling", func() {
 			for i, target := range test.targets {
 				checkScalePods(ctx, g, client, i, 2, target)
 			}
-		}, consts.VMClusterWaitTimeout, consts.PollingInterval).Should(Succeed())
+		}, hpaScaleTimeout, consts.PollingInterval).Should(Succeed(),
+			"HPA did not scale %s/%s to two Ready pods per target", cr.GetKind(), cr.GetName())
 	},
 		Entry("VMAgent", scaleFixture("vmagent.yaml", "0.69.0")),
 		Entry("VMAuth", scaleFixture("vmauth.yaml", "")),
@@ -140,7 +146,8 @@ var _ = Describe("operator autoscaling", func() {
 						}
 					}
 				}
-			}, consts.VMClusterWaitTimeout, consts.PollingInterval).Should(Succeed())
+			}, vpaScaleTimeout, consts.PollingInterval).Should(Succeed(),
+				"VPA did not replace and resize Ready pods for %s/%s", cr.GetKind(), cr.GetName())
 		},
 			Entry("VMAgent", scaleFixture("vmagent.yaml", "0.73.0")),
 			Entry("VMAlert", scaleFixture("vmalert-cleanup.yaml", "0.73.0")),
@@ -200,7 +207,8 @@ func startScaleCase(ctx SpecContext, test scaleCase) (*unstructured.Unstructured
 		for i, target := range test.targets {
 			baseline[i] = checkScalePods(ctx, g, client, i, 1, target)[0]
 		}
-	}, consts.VMClusterWaitTimeout, consts.PollingInterval).Should(Succeed())
+	}, consts.ResourceWaitTimeout, consts.PollingInterval).Should(Succeed(),
+		"baseline pods did not become Ready for %s/%s", cr.GetKind(), cr.GetName())
 	return cr, client, baseline
 }
 
