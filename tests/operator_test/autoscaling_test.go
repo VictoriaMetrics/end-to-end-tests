@@ -268,6 +268,10 @@ func installVPACtrl(ctx SpecContext) {
 	require.NotEmpty(t, version, "set -vpa-chart-version or VPA_CHART_VERSION")
 	opts := &helm.Options{
 		KubectlOptions: k8s.NewKubectlOptions("", "", "kube-system"),
+		SetValues: map[string]string{
+			"recommender.extraArgs.recommender-interval": "5s",
+			"updater.extraArgs.updater-interval":         "5s",
+		},
 		ExtraArgs: map[string][]string{"upgrade": {
 			"--repo", "https://charts.fairwinds.com/stable", "--version", version,
 			"--skip-crds", "--wait", "--timeout", consts.VMClusterWaitTimeout.String(),
@@ -279,10 +283,8 @@ func installVPACtrl(ctx SpecContext) {
 			"get", "apiservice", "v1beta1.metrics.k8s.io", "--ignore-not-found", "-o", "name")
 		require.NoError(t, err)
 		if apiService == "" {
-			opts.SetValues = map[string]string{
-				"metrics-server.enabled": "true",
-				"metrics-server.args[0]": "--kubelet-insecure-tls",
-			}
+			opts.SetValues["metrics-server.enabled"] = "true"
+			opts.SetValues["metrics-server.args[0]"] = "--kubelet-insecure-tls"
 		}
 	}
 	DeferCleanup(func() {
