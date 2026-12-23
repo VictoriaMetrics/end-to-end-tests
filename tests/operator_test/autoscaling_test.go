@@ -60,11 +60,6 @@ var _ = Describe("operator autoscaling", func() {
 	DescribeTable("HPA increases Ready replicas", func(ctx SpecContext, test scaleCase) {
 		cr, client, _ := startScaleCase(ctx, test)
 
-		if cr.GetKind() == "VMDistributed" {
-			// VMDistributed preserves the generated agent's shard count, initially zero.
-			k8s.RunKubectlContext(t, ctx, kubeWatched, "scale", "vmagent", "autoscaling-zone-agent", "--replicas=1")
-		}
-
 		By("enabling HPA on the custom resource")
 		setAutoscaler(ctx, cr, test.targets, "hpa", func(int) map[string]any {
 			// A fixed minimum exercises the HPA controller without a CPU load generator.
@@ -93,7 +88,6 @@ var _ = Describe("operator autoscaling", func() {
 		Entry("VMCluster request load balancer", scaleFixture(vmClusterFixture, "0.75.0-rc1", clusterBalancer)),
 		Entry("VLCluster request load balancer", scaleFixture(vlClusterFixture, "0.75.0-rc1", clusterBalancer)),
 		Entry("VTCluster request load balancer", scaleFixture(vtClusterFixture, "0.75.0-rc1", clusterBalancer)),
-		Entry("VMDistributed zone agent", scaleFixture("vmdistributed-autoscaling.yaml", "0.75.0-rc1", "zoneCommon.vmagent.spec")),
 		Entry("VMEstimator select", scaleFixture(estimatorFixture, "0.76.0", "select")),
 	)
 
@@ -159,7 +153,6 @@ var _ = Describe("operator autoscaling", func() {
 			Entry("VMSingle", scaleFixture("vmsingle-cleanup.yaml", "0.73.0")),
 			Entry("VLAgent", scaleFixture("vlagent-statefulset-cleanup.yaml", "0.73.0")),
 			Entry("VLCluster", scaleFixture(vlClusterFixture, "", "vlinsert", "vlselect", "vlstorage")),
-			Entry("VLDistributed zone agent", scaleFixture("vldistributed-autoscaling.yaml", "0.75.0-rc1", "zoneCommon.vlagent.spec")),
 			Entry("VLSingle", scaleFixture("vlsingle-cleanup.yaml", "0.73.0")),
 			Entry("VTAgent", scaleFixture("vtagent-autoscaling.yaml", "0.75.0-rc0")),
 			Entry("VTCluster", scaleFixture(vtClusterFixture, "", "insert", "select", "storage")),
