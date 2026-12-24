@@ -780,6 +780,19 @@
       "depNameTemplate": "traefik",
       "registryUrlTemplate": "https://traefik.github.io/charts",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)VPA_CHART_VERSION \\?= (?<currentValue>[0-9][0-9.]+)"
+      ],
+      "datasourceTemplate": "helm",
+      "depNameTemplate": "vpa",
+      "registryUrlTemplate": "https://charts.fairwinds.com/stable",
+      "versioningTemplate": "semver"
     }
   ],
   "assignees": [

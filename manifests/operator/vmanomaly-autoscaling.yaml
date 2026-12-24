@@ -1,0 +1,26 @@
+apiVersion: operator.victoriametrics.com/v1
+kind: VMAnomaly
+metadata:
+  name: autoscaling
+spec:
+  license:
+    forceOffline: true
+  configRawYaml: |
+    reader:
+      queries:
+        test:
+          expr: up
+    models:
+      model:
+        class: zscore
+    schedulers:
+      scheduler:
+        class: scheduler.periodic.PeriodicScheduler
+        infer_every: 1m
+        fit_every: 2m
+        fit_window: 1h
+  reader:
+    datasourceURL: http://vmsingle-vms-victoria-metrics-k8s-stack.default.svc:8428
+    samplingPeriod: 1m
+  writer:
+    datasourceURL: http://vmsingle-vms-victoria-metrics-k8s-stack.default.svc:8428

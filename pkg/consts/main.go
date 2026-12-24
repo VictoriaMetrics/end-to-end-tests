@@ -270,6 +270,7 @@ var (
 	vmK8sStackChartCell           cell
 	vmK8sStackChartVersionCell    cell
 	vmDistributedChartVersionCell cell
+	vpaChartVersionCell           cell
 	vlSingleChartVersionCell      cell
 	vlCollectorChartVersionCell   cell
 	vlVersionCell                 cell
@@ -454,6 +455,12 @@ func SetVMDistributedChartVersion(val string) { vmDistributedChartVersionCell.Se
 
 // VMDistributedChartVersion returns the desired install version for the victoria-metrics-distributed chart.
 func VMDistributedChartVersion() string { return vmDistributedChartVersionCell.Get() }
+
+// SetVPAChartVersion sets the Fairwinds VPA chart version.
+func SetVPAChartVersion(val string) { vpaChartVersionCell.Set(val) }
+
+// VPAChartVersion returns the Fairwinds VPA chart version.
+func VPAChartVersion() string { return vpaChartVersionCell.Get() }
 
 // SetVLSingleChartVersion sets the desired install version for the victoria-logs-single chart.
 func SetVLSingleChartVersion(val string) { vlSingleChartVersionCell.Set(val) }

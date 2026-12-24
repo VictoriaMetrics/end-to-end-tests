@@ -38,4 +38,5 @@ curl -sfL --retry 5 --retry-connrefused --retry-delay 3 https://get.k3s.io | \
   sh -s - \
   --node-external-ip="$EXTERNAL_IP" \
   --node-label "${node_label}" \
+  --kube-controller-manager-arg=horizontal-pod-autoscaler-sync-period=5s \
   --write-kubeconfig-mode 644

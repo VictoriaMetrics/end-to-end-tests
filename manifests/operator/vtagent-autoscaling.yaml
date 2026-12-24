@@ -1,0 +1,7 @@
+apiVersion: operator.victoriametrics.com/v1
+kind: VTAgent
+metadata:
+  name: autoscaling
+spec:
+  remoteWrite:
+    - url: http://localhost:10428/insert/opentelemetry/v1/traces
