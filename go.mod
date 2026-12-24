@@ -8,7 +8,7 @@ require (
 	github.com/VictoriaMetrics/operator/api v0.76.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/evanphx/json-patch/v5 v5.9.11
-	github.com/go-openapi/runtime v0.35.0
+	github.com/go-openapi/runtime v0.35.1
 	github.com/go-openapi/strfmt v0.28.2
 	github.com/google/uuid v1.6.0
 	github.com/grafana/k6-operator v1.8.0
@@ -96,7 +96,7 @@ require (
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/loads v0.27.0 // indirect
-	github.com/go-openapi/runtime/server-middleware v0.35.0 // indirect
+	github.com/go-openapi/runtime/server-middleware v0.35.1 // indirect
 	github.com/go-openapi/spec v1.0.4 // indirect
 	github.com/go-openapi/swag v0.29.2 // indirect
 	github.com/go-openapi/swag/cmdutils v0.29.2 // indirect
