@@ -14,8 +14,8 @@ require (
 	github.com/grafana/k6-operator v1.8.0
 	github.com/gruntwork-io/terratest v1.0.1
 	github.com/klauspost/compress v1.21.0
-	github.com/onsi/ginkgo/v2 v2.40.1
-	github.com/onsi/gomega v1.47.3
+	github.com/onsi/ginkgo/v2 v2.40.2
+	github.com/onsi/gomega v1.47.4
 	github.com/prometheus/alertmanager v0.34.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.75.0
