@@ -18,7 +18,7 @@ require (
 	github.com/onsi/gomega v1.47.3
 	github.com/prometheus/alertmanager v0.34.2
 	github.com/prometheus/client_golang v1.25.0
-	github.com/prometheus/common v0.74.0
+	github.com/prometheus/common v0.75.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/proto/otlp v1.12.0
 	google.golang.org/protobuf v1.36.12
